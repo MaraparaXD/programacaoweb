@@ -399,3 +399,8 @@ footer {
     }
 }
 
+
+.full { grid-column: 1 / -1; }
+#carga-pedidos { min-height: 130px; }
+@media(max-width:700px) { .full { grid-column: auto; } }
+

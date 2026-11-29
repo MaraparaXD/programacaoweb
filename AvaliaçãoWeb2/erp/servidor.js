@@ -1,6 +1,7 @@
 const http = require('node:http');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { isIP } = require('node:net');
 const db = require('./banco');
 const produtos = require('./produtos');
 const estoque = require('./estoque');
@@ -31,7 +32,7 @@ function json(res, status, dados) {
 function filiaisDoEscopo(usuario) {
     const atribuicoes = auth.filiaisDoUsuario(usuario.id);
     if (atribuicoes.length) return atribuicoes;
-    return usuario.perfil === 'Administrador' ? null : [];
+    return usuario.perfil_codigo === 'administrador' ? null : [];
 }
 
 function exigirFilial(usuario, filialId) {
@@ -192,6 +193,7 @@ async function atenderAPI(req, res, url) {
     if (matrizRota && metodo === 'PUT') {
         const dados = await lerJSON(req);
         const alvo = matrizRota[1], idAlvo = Number(matrizRota[2]);
+        if (alvo === 'usuario' && db.prepare("SELECT u.id FROM usuarios u JOIN perfis p ON p.id=u.perfil_id WHERE u.id=? AND p.codigo='administrador'").get(idAlvo)) produtos.falhar('As permissões individuais de administradores estão protegidas.', 409);
         if (alvo === 'perfil' && db.prepare("SELECT sistema FROM perfis WHERE id=? AND codigo='administrador'").get(idAlvo)?.sistema) produtos.falhar('As permissões do perfil administrativo estão protegidas.', 409);
         const permissoes = Array.isArray(dados.permissoes) ? dados.permissoes : [];
         const chave = alvo === 'perfil' ? 'perfil_id' : 'usuario_id';
@@ -351,6 +353,10 @@ async function atenderAPI(req, res, url) {
 
 // Serve a página web e protege o servidor contra requisições inválidas.
 const servidor = http.createServer(async (req, res) => {
+    const endereco = req.socket.remoteAddress;
+    const proxyLocal = process.env.TRUST_PROXY === 'loopback' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(endereco);
+    req.origem = proxyLocal && isIP(req.headers['x-real-ip'] || '') ? req.headers['x-real-ip'] : endereco;
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');

@@ -43,7 +43,10 @@ async function entrarNaAplicacao(dados) {
         if (form) form.hidden = !possuiPermissao(rotina, 'criar');
     }
     $('troca-senha').close?.();
-    if (usuarioLogado.troca_senha) $('troca-senha').showModal();
+    if (usuarioLogado.troca_senha) {
+        $('troca-senha').showModal();
+        return;
+    }
     if (!interfaceIniciada) {
         interfaceIniciada = true;
         await iniciar();
@@ -440,7 +443,7 @@ function recalcularPedido() {
 function centavos(valor) { return Math.round(Number(valor || 0) * 100); }
 
 async function salvarCliente(evento) {
-    evento.preventDefault(); const f = new FormData(evento.currentTarget);
+    evento.preventDefault(); const f = new FormData(evento.target);
     const id = f.get('id');
     try {
         await api(id ? `/clientes/${id}` : '/clientes', id ? 'PUT' : 'POST', {
@@ -449,34 +452,34 @@ async function salvarCliente(evento) {
             cidade: f.get('cidade'), uf: f.get('uf'), cep: f.get('cep'), limite_credito_centavos: centavos(f.get('limite')),
             plano_pagamento_id: f.get('plano_pagamento_id') ? Number(f.get('plano_pagamento_id')) : null, ativo: f.get('ativo') === 'true'
         });
-        evento.currentTarget.reset(); $('salvar-cliente').textContent = 'Cadastrar cliente'; await atualizarTudo(); mensagem(id ? 'Cliente atualizado.' : 'Cliente cadastrado.');
+        evento.target.reset(); $('salvar-cliente').textContent = 'Cadastrar cliente'; await atualizarTudo(); mensagem(id ? 'Cliente atualizado.' : 'Cliente cadastrado.');
     } catch (erro) { mensagem(erro.message, true); }
 }
 
 async function salvarFornecedor(evento) {
-    evento.preventDefault(); const f = new FormData(evento.currentTarget);
+    evento.preventDefault(); const f = new FormData(evento.target);
     const id = f.get('id'); const dados = Object.fromEntries(f); delete dados.id; dados.ativo = f.get('ativo') === 'true';
     try {
-        await api(id ? `/fornecedores/${id}` : '/fornecedores', id ? 'PUT' : 'POST', dados); evento.currentTarget.reset();
+        await api(id ? `/fornecedores/${id}` : '/fornecedores', id ? 'PUT' : 'POST', dados); evento.target.reset();
         $('salvar-fornecedor').textContent = 'Cadastrar fornecedor'; await atualizarTudo(); mensagem(id ? 'Fornecedor atualizado.' : 'Fornecedor cadastrado.');
     } catch (erro) { mensagem(erro.message, true); }
 }
 
 async function salvarPlano(evento) {
-    evento.preventDefault(); const f = new FormData(evento.currentTarget);
+    evento.preventDefault(); const f = new FormData(evento.target);
     const id = f.get('id');
     try {
         await api(id ? `/planos-pagamento/${id}` : '/planos-pagamento', id ? 'PUT' : 'POST', {
             codigo: f.get('codigo'), descricao: f.get('descricao'), parcelas: Number(f.get('parcelas')),
             prazo_dias: Number(f.get('prazo_dias')), ativo: f.get('ativo') === 'true'
         });
-        evento.currentTarget.reset(); $('salvar-plano').textContent = 'Cadastrar plano'; await atualizarTudo(); mensagem(id ? 'Plano atualizado.' : 'Plano cadastrado.');
+        evento.target.reset(); $('salvar-plano').textContent = 'Cadastrar plano'; await atualizarTudo(); mensagem(id ? 'Plano atualizado.' : 'Plano cadastrado.');
     } catch (erro) { mensagem(erro.message, true); }
 }
 
 async function salvarPedido(evento) {
     evento.preventDefault();
-    const f = new FormData(evento.currentTarget);
+    const f = new FormData(evento.target);
     const id = f.get('id');
     const itens = [...$('itens-pedido').rows].map(l => ({ produto_id: Number(l.cells[0].querySelector('select').value), quantidade: Number(l.cells[2].querySelector('input').value), desconto_percentual: Number(l.cells[4].querySelector('input').value) }));
     try {
@@ -485,13 +488,13 @@ async function salvarPedido(evento) {
             plano_pagamento_id: Number(f.get('plano_pagamento_id')), forma_pagamento: f.get('forma_pagamento'),
             previsao_entrega: f.get('previsao_entrega') || null, observacoes: f.get('observacoes'), itens
         });
-        evento.currentTarget.reset(); $('itens-pedido').replaceChildren(); recalcularPedido(); $('salvar-pedido').textContent = 'Salvar rascunho';
+        evento.target.reset(); $('itens-pedido').replaceChildren(); recalcularPedido(); $('salvar-pedido').textContent = 'Salvar rascunho';
         await atualizarTudo(); mensagem(id ? 'Pedido atualizado.' : 'Pedido salvo como rascunho.');
     } catch (erro) { mensagem(erro.message, true); }
 }
 
 async function salvarRecebimento(evento) {
-    evento.preventDefault(); const f = new FormData(evento.currentTarget);
+    evento.preventDefault(); const f = new FormData(evento.target);
     const itens = [...$('itens-recebimento').rows].map(l => ({
         produto_id: Number(l.cells[0].querySelector('select').value),
         quantidade: Number(l.cells[1].querySelector('input').value),
@@ -500,7 +503,7 @@ async function salvarRecebimento(evento) {
     try {
         await api('/recebimentos', 'POST', { fornecedor_id: Number(f.get('fornecedor_id')), documento: f.get('documento'),
             data_recebimento: f.get('data_recebimento') || undefined, observacoes: f.get('observacoes'), confirmar: true, itens });
-        evento.currentTarget.reset(); $('itens-recebimento').replaceChildren(); await adicionarItemRecebimento();
+        evento.target.reset(); $('itens-recebimento').replaceChildren(); await adicionarItemRecebimento();
         await atualizarTudo(); mensagem('Recebimento confirmado e estoque atualizado.');
     } catch (erro) { mensagem(erro.message, true); }
 }
@@ -521,10 +524,10 @@ async function adicionarItemRecebimento(item = {}) {
 }
 
 async function salvarCarga(evento) {
-    evento.preventDefault(); const f = new FormData(evento.currentTarget);
+    evento.preventDefault(); const f = new FormData(evento.target);
     try {
         await api('/cargas', 'POST', { pedido_ids: [...$('carga-pedidos').selectedOptions].filter(o => o.value).map(o => Number(o.value)), motorista: f.get('motorista'), veiculo: f.get('veiculo'), placa: f.get('placa'), destino: f.get('destino'), data_prevista: f.get('data_prevista') || undefined });
-        evento.currentTarget.reset(); await atualizarTudo(); mensagem('Carga criada.');
+        evento.target.reset(); await atualizarTudo(); mensagem('Carga criada.');
     } catch (erro) { mensagem(erro.message, true); }
 }
 
@@ -773,7 +776,7 @@ async function salvarAjuste(evento) {
     try {
         await api('/estoque/ajustes', 'POST', { produto_id: Number($('ajuste-produto').value), tipo: $('ajuste-tipo').value,
             quantidade: Number($('ajuste-quantidade').value), justificativa: $('ajuste-justificativa').value.trim() });
-        evento.currentTarget.reset(); await atualizarTudo(); mensagem('Ajuste de estoque registrado.');
+        evento.target.reset(); await atualizarTudo(); mensagem('Ajuste de estoque registrado.');
     } catch (erro) { mensagem(erro.message, true); }
 }
 
@@ -829,16 +832,16 @@ async function iniciar() {
     $('form-usuario-admin').addEventListener('submit', async evento => {
         evento.preventDefault();
         try {
-            const dados = Object.fromEntries(new FormData(evento.currentTarget)); dados.perfil_id = Number(dados.perfil_id);
+            const dados = Object.fromEntries(new FormData(evento.target)); dados.perfil_id = Number(dados.perfil_id);
             dados.filiais = [...$('filiais-novo-usuario').selectedOptions].map(item => Number(item.value));
             const criado = await api('/admin/usuarios', 'POST', dados);
             alert(`Conta criada. Senha temporária (troca obrigatória): ${criado.senha_temporaria}`);
-            evento.currentTarget.reset(); await carregarAdministracao();
+            evento.target.reset(); await carregarAdministracao();
         } catch (erro) { mensagem(erro.message, true); }
     });
     $('form-perfil-admin').addEventListener('submit', async evento => {
         evento.preventDefault();
-        try { await api('/admin/perfis', 'POST', Object.fromEntries(new FormData(evento.currentTarget))); evento.currentTarget.reset(); await carregarAdministracao(); }
+        try { await api('/admin/perfis', 'POST', Object.fromEntries(new FormData(evento.target))); evento.target.reset(); await carregarAdministracao(); }
         catch (erro) { mensagem(erro.message, true); }
     });
     $('filtros-auditoria').addEventListener('submit', async evento => { evento.preventDefault(); await carregarAdministracao(); });
@@ -891,18 +894,18 @@ document.addEventListener('DOMContentLoaded', () => {
         evento.preventDefault();
         const botao = $('entrar'); botao.disabled = true; botao.textContent = 'Entrando…'; $('erro-login').hidden = true;
         try {
-            const dados = Object.fromEntries(new FormData(evento.currentTarget));
+            const dados = Object.fromEntries(new FormData(evento.target));
             const resposta = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
             const resultado = await resposta.json();
             if (!resposta.ok) throw new Error(resultado.erro || 'Não foi possível entrar.');
-            evento.currentTarget.reset(); await entrarNaAplicacao({ autenticado: true, ...resultado });
+            evento.target.reset(); await entrarNaAplicacao({ autenticado: true, ...resultado });
         } catch (erro) { $('erro-login').textContent = erro.message; $('erro-login').hidden = false; }
         finally { botao.disabled = false; botao.textContent = 'Entrar'; }
     });
     $('form-troca-senha').addEventListener('submit', async evento => {
         evento.preventDefault();
         try {
-            const dados = Object.fromEntries(new FormData(evento.currentTarget));
+            const dados = Object.fromEntries(new FormData(evento.target));
             await api('/auth/senha', 'POST', dados);
             $('troca-senha').close(); await validarSessao(); mensagem('Senha alterada.');
         } catch (erro) { mensagem(erro.message, true); }

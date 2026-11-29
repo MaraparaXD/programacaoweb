@@ -31,7 +31,7 @@ function limparCookie(res, nome, httpOnly = true) {
 function auditar(usuarioId, operacao, entidade, entidadeId, req, resultado = 'sucesso', posterior) {
     db.prepare(`INSERT INTO auditoria(usuario_id,operacao,entidade,entidade_id,origem,resultado,posterior_json)
         VALUES(?,?,?,?,?,?,?)`).run(usuarioId || null, operacao, entidade, entidadeId == null ? null : String(entidadeId),
-        req?.socket?.remoteAddress || null, resultado, posterior ? JSON.stringify(posterior) : null);
+        req?.origem || req?.socket?.remoteAddress || null, resultado, posterior ? JSON.stringify(posterior) : null);
 }
 function permissao(codigo, acao) {
     return db.prepare(`SELECT pm.id FROM permissoes pm JOIN rotinas r ON r.id=pm.rotina_id
@@ -54,7 +54,7 @@ function criarAdministradorInicial() {
 }
 
 function limite(req, usuario) {
-    const origem = req.socket.remoteAddress || 'desconhecida';
+    const origem = req.origem || req.socket.remoteAddress || 'desconhecida';
     const chave = `${origem}:${String(usuario || '').slice(0, 40).toLowerCase()}`;
     const agora = Date.now();
     if (tentativas.size > 10000) for (const [chaveAntiga, estadoAntigo] of tentativas) if (agora - estadoAntigo.inicio > 15 * 60 * 1000) tentativas.delete(chaveAntiga);
@@ -104,7 +104,7 @@ function autenticar(req) {
     const token = cookie(req, cookieNome);
     if (!token) return null;
     const agora = Date.now();
-    const sessao = db.prepare(`SELECT s.id sessao_id,s.csrf_hash,s.expira_em,u.*,p.nome perfil,p.ativo perfil_ativo
+    const sessao = db.prepare(`SELECT s.id sessao_id,s.csrf_hash,s.expira_em,u.*,p.nome perfil,p.codigo perfil_codigo,p.ativo perfil_ativo
         FROM sessoes s JOIN usuarios u ON u.id=s.usuario_id JOIN perfis p ON p.id=u.perfil_id
         WHERE s.token_hash=? AND s.revogada_em IS NULL`).get(hash(token));
     if (!sessao || !sessao.ativo || !sessao.perfil_ativo || sessao.expira_em <= agora || agora - db.prepare('SELECT atividade_em FROM sessoes WHERE id=?').get(sessao.sessao_id).atividade_em > TTL * 1000) {

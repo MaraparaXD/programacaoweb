@@ -7,7 +7,7 @@ const consulta = `SELECT p.*, c.nome AS categoria, f.nome_fantasia AS fornecedor
     FROM produtos p JOIN categorias c ON p.categoria_id = c.id
     LEFT JOIN fornecedores f ON f.id = p.fornecedor_id`;
 const consultaSemCusto = `SELECT p.id,p.nome,p.categoria_id,p.preco_centavos,p.estoque,p.estoque_minimo,
-    p.codigo_barras,p.fornecedor_id,p.unidade,p.estoque_reservado,p.ativo,p.categoria,f.nome_fantasia AS fornecedor,
+    p.codigo_barras,p.fornecedor_id,p.unidade,p.estoque_reservado,p.ativo,c.nome AS categoria,f.nome_fantasia AS fornecedor,
     p.estoque-p.estoque_reservado AS estoque_disponivel FROM produtos p JOIN categorias c ON p.categoria_id=c.id
     LEFT JOIN fornecedores f ON f.id=p.fornecedor_id`;
 

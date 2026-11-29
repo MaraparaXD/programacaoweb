@@ -111,6 +111,12 @@ test('IAM: login, CSRF, senha inicial, RBAC, logout e proteção do último admi
             const custo = await fetch(base + '/api/produtos/1', { headers: { Cookie: cookie } });
             assert.equal(custo.status, 200);
             assert.equal(Object.hasOwn(await custo.json(), 'custo_centavos'), false);
+            const listaProdutos = await fetch(base + '/api/produtos?pagina=1', { headers: { Cookie: cookie } });
+            assert.equal(listaProdutos.status, 200);
+            const produtosSemCusto = await listaProdutos.json();
+            assert.ok(produtosSemCusto.itens.length > 0);
+            assert.equal(Object.hasOwn(produtosSemCusto.itens[0], 'custo_centavos'), false);
+            assert.equal(typeof produtosSemCusto.itens[0].categoria, 'string');
             const pedidoAlheio = await fetch(base + `/api/pedidos/${pedidoFilialUm.id}`, { headers: { Cookie: cookie } });
             assert.equal(pedidoAlheio.status, 404);
             const listaPedidos = await fetch(base + '/api/pedidos', { headers: { Cookie: cookie } });

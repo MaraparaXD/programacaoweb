@@ -74,9 +74,11 @@ Executado `npm test`: **22 aprovados, 0 falhos**. A suíte cobre login, senha in
 
 No Chrome local, foram validados administrador e vendedor, troca obrigatória de senha, bloqueio administrativo, todas as rotas, CRUD de cliente, criação pela 316, edição pela 336, logout, skip link e gaveta móvel. Foram geradas 45 capturas antes e 45 depois em 1920×1080, 1366×768, 1024×768, 768×1024 e 390×844; consulte [evidências do redesign](docs/evidencias/README.md).
 
+Os **22 testes também passaram na VPS** com Node.js 22.22.1 e banco temporário gravável, sem tocar no banco persistente. No domínio publicado foram validados o novo login, dashboard, rotinas 316, 336, 302, 1122 e 530, cookies seguros, CSRF, bloqueio de arquivos privados e logout, sem erros JavaScript.
+
 ## Segurança e implantação
 
-Publicado em **<https://minierp.tiago.lat>** em 29/11/2026. O serviço systemd `minierp` executa Node.js 22.22.1 como usuário dedicado, escutando em `127.0.0.1:3001`. O Nginx atende HTTPS com certificado Let's Encrypt válido até 27/02/2027. O banco persistente fica em `/var/lib/minierp`. A configuração do portfólio, UFW e Fail2ban foi comparada ao backup e preservada. A senha administrativa foi usada apenas no bootstrap e removida do arquivo de ambiente; nenhuma credencial está no Git.
+Publicado em **<https://minierp.tiago.lat>** em 29/11/2026; a release do redesign corresponde ao commit `6bc75be`. O serviço systemd `minierp` executa Node.js 22.22.1 como usuário dedicado, escutando em `127.0.0.1:3001`. O Nginx atende HTTPS com certificado Let's Encrypt válido até 27/02/2027. O banco persistente fica em `/var/lib/minierp`. A configuração do portfólio, UFW e Fail2ban foi comparada ao backup e preservada. A senha administrativa foi usada apenas no bootstrap e removida do arquivo de ambiente; nenhuma credencial está no Git.
 
 Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e rollback](docs/DEPLOY.md) para manutenção, caminhos, backups e recuperação. A aplicação local continua independente da VPS.
 

@@ -2,13 +2,13 @@
 
 ## Estado em 29/11/2026
 
-Publicado em <https://minierp.tiago.lat>. A conexão SSH usou a chave local criptografada e o segredo do arquivo de acesso, sem imprimir valores ou incluir segredos no repositório. O serviço executa o código do commit `348aa0e`.
+Publicado em <https://minierp.tiago.lat>. A conexão SSH usou a chave local criptografada e o segredo do arquivo de acesso, sem imprimir valores ou incluir segredos no repositório. O serviço executa o redesign do commit `6bc75be`; a release `348aa0e` foi preservada para rollback.
 
 | Item | Configuração verificada |
 |---|---|
 | Sistema | Ubuntu 26.04.1 LTS |
 | Node.js | 22.22.1, instalado pelo repositório Ubuntu, sem atualização global do sistema |
-| Código | `/opt/minierp/releases/348aa0e`, link `/opt/minierp/current` |
+| Código | `/opt/minierp/releases/6bc75be`, link `/opt/minierp/current`; anterior `/opt/minierp/releases/348aa0e` |
 | Serviço | `/etc/systemd/system/minierp.service`, ativo e habilitado |
 | Usuário | `minierp:minierp`, sem shell de login |
 | Banco | `/var/lib/minierp/erp.sqlite`, proprietário `minierp`, modo 0600; diretório 0700 |
@@ -16,9 +16,9 @@ Publicado em <https://minierp.tiago.lat>. A conexão SSH usou a chave local crip
 | Rede do Node | `127.0.0.1:3001`, sem abertura pública |
 | Nginx | site dedicado `/etc/nginx/sites-available/minierp.tiago.lat` e link em `sites-enabled` |
 | Certificado | Let's Encrypt, válido até 27/02/2027; `certbot.timer` ativo |
-| Backup anterior | `/var/backups/minierp/20261129T215935Z`, diretório root 0700 |
+| Backup anterior ao redesign | `/var/backups/minierp/20261129T224756Z`, diretório root 0700 |
 
-O backup preserva Nginx, lista de serviços e estados de UFW/Fail2ban. Como era a primeira instalação, não existia banco anterior do ERP na VPS. Depois do bootstrap, foi criado `erp-pos-bootstrap.sqlite` nesse diretório usando a API de backup do SQLite. O certificado e o banco não são arquivos do Git.
+O backup inicial `/var/backups/minierp/20261129T215935Z` preserva Nginx, lista de serviços e estados de UFW/Fail2ban, além do snapshot pós-bootstrap. Antes do redesign, `/var/backups/minierp/20261129T224756Z` recebeu cópia consistente do banco com o serviço parado, ambiente, unidade systemd, site Nginx e identificação da release anterior. O certificado e o banco não são arquivos do Git.
 
 A configuração `tiago.lat` foi comparada byte a byte com o backup e permaneceu idêntica. O portfólio continuou retornando HTTPS 200. Regras UFW e estado Fail2ban também foram comparados e preservados.
 
@@ -61,16 +61,16 @@ O DNS A foi confirmado apontando para a VPS. O certificado HTTPS foi validado di
 
 ## Validações realizadas
 
-- `node --test` no usuário de serviço e em bancos temporários: 21 aprovados, 0 falhos, com Node.js 22.22.1.
+- `node --test` no usuário de serviço e em banco temporário gravável: 22 aprovados, 0 falhos, com Node.js 22.22.1.
 - SQLite: `PRAGMA integrity_check=ok`, nenhuma violação de chave estrangeira e `user_version=4`.
 - Banco novo: 16 produtos, 6 clientes, 5 pedidos de demonstração, 1 administrador e 7 perfis.
-- HTTPS externo 200; login administrativo, painel, consulta comercial e logout no Chrome.
+- HTTPS externo 200; login independente, dashboard novo, rotinas 316, 336, 302, 1122 e 530 e logout no Chrome.
 - Cookie de sessão Secure/HttpOnly/SameSite Strict; escrita sem CSRF retornou 403; API anônima retornou 401.
 - `.env`, SQLite, código do servidor e caminho de backup retornaram 404.
 - Reinício de `minierp.service`: sessão e dados persistiram; logout invalidou o acesso no servidor.
 - Serviço ativo/habilitado; Nginx e timer Certbot ativos; porta 3001 somente em loopback.
 
-Os testes de perfis vendedor/administrador foram realizados no Chrome com banco temporário local. A produção foi validada com a conta administrativa existente, sem criar contas de teste nela.
+Os testes de perfis vendedor/administrador foram realizados no Chrome com banco temporário local. A produção foi validada com a conta administrativa existente, sem criar contas de teste ou registros comerciais nela. O arquivo de ambiente continuou sem `ADMIN_PASSWORD`.
 
 ## Próximas atualizações
 

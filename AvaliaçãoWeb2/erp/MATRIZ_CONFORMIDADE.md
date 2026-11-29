@@ -30,12 +30,12 @@ Esta matriz registra o estado observado na branch `erp-winthor`. O PDF original 
 
 ## Testes e validações executadas
 
-- `npm test` no Windows com Node.js 26.13.1: **22 passaram, 0 falharam**. Inclui regressão comercial, opções mínimas por rotina, migração legada, login, senha temporária, CSRF, RBAC, último administrador, filiais, custo, clonagem, negação individual, expiração, logout e persistência.
+- `npm test` no Windows com Node.js 26.13.1 e na VPS com Node.js 22.22.1: **22 passaram, 0 falharam** em bancos temporários. Inclui regressão comercial, opções mínimas por rotina, migração legada, login, senha temporária, CSRF, RBAC, último administrador, filiais, custo, clonagem, negação individual, expiração, logout e persistência.
 - `node --check` e `git diff --check`: executados sem erros.
 - Chrome local: todas as rotas, administrador, vendedor, troca obrigatória, bloqueio administrativo, CRUD de cliente, pedido 316/336, skip link, gaveta móvel e logout validados. Foram geradas 45 capturas posteriores sem rolagem horizontal do documento.
-- Chrome em `https://minierp.tiago.lat`: HTTPS, login administrativo, painel, sessão segura, CSRF, arquivos privados, reinício com persistência e logout validados, sem erros JavaScript.
+- Chrome em `https://minierp.tiago.lat`: HTTPS, login separado, dashboard redesenhado, rotinas 316, 336, 302, 1122 e 530, sessão segura, CSRF, arquivos privados e logout validados, sem erros JavaScript.
 - Migrações até a versão 4 aplicadas na produção; integridade SQLite `ok`, sem violações de chaves estrangeiras.
-- Deploy em 29/11/2026: systemd ativo/habilitado, usuário dedicado, Nginx validado, certificado até 27/02/2027, timer de renovação ativo e Node somente em `127.0.0.1:3001`.
+- Deploy do commit `6bc75be` em 29/11/2026: systemd ativo/habilitado, usuário dedicado, Nginx validado, certificado até 27/02/2027, timer de renovação ativo e Node somente em `127.0.0.1:3001`.
 - Portfólio HTTPS 200; configuração do portfólio, regras UFW e estado Fail2ban comparados ao backup e preservados.
 - Simulação `certbot renew --cert-name minierp.tiago.lat --dry-run --non-interactive`: concluída com sucesso.
 

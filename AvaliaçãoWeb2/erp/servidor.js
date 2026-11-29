@@ -7,6 +7,7 @@ const estoque = require('./estoque');
 const cadastros = require('./cadastros');
 const pedidos = require('./pedidos');
 const operacoes = require('./operacoes');
+const acesso = require('./acesso');
 
 // Porta local compartilhada pela página e pela API.
 const porta = Number(process.env.PORT || 3000);
@@ -51,6 +52,7 @@ async function lerJSON(req) {
 async function atenderAPI(req, res, url) {
     const { pathname, searchParams } = url;
     const metodo = req.method;
+    await acesso.autorizar(req, pathname);
     const idTexto = pathname.match(/^\/api\/(clientes|fornecedores|planos-pagamento|pedidos|recebimentos|cargas|faturamentos)\/(\d+)$/);
     const id = idTexto ? Number(idTexto[2]) : 0;
     const colecoes = {
@@ -111,6 +113,7 @@ async function atenderAPI(req, res, url) {
         if (metodo === 'GET') return json(res, 200, operacoes.listarRecebimentos(searchParams));
         if (metodo === 'POST') return json(res, 201, operacoes.criarRecebimento(await lerJSON(req)));
     }
+    if (idTexto && idTexto[1] === 'recebimentos' && metodo === 'GET') return json(res, 200, operacoes.obterRecebimento(id));
     const acaoRecebimento = pathname.match(/^\/api\/recebimentos\/(\d+)\/confirmar$/);
     if (acaoRecebimento && metodo === 'POST') return json(res, 200, operacoes.confirmarRecebimento(Number(acaoRecebimento[1])));
     if (pathname === '/api/cargas') {
@@ -122,6 +125,7 @@ async function atenderAPI(req, res, url) {
     if (acaoCarga && metodo === 'POST') return json(res, 200, acaoCarga[2] === 'faturar'
         ? operacoes.faturarCarga(Number(acaoCarga[1])) : operacoes.atualizarCarga(Number(acaoCarga[1]), acaoCarga[2]));
     if (pathname === '/api/faturamentos' && metodo === 'GET') return json(res, 200, operacoes.listarFaturamentos(searchParams));
+    if (idTexto && idTexto[1] === 'faturamentos' && metodo === 'GET') return json(res, 200, operacoes.obterFaturamento(id));
     if (pathname === '/api/produtos') {
         if (metodo === 'GET') {
             const resultado = produtos.listar(searchParams);
@@ -134,7 +138,7 @@ async function atenderAPI(req, res, url) {
     if (rotaProduto) {
         const id = Number(rotaProduto[1]);
         if (!produtos.inteiro(id, 1)) produtos.falhar('ID inválido.');
-        if (metodo === 'GET') return json(res, 200, produtos.obter(id));
+        if (metodo === 'GET') return json(res, 200, produtos.detalhar(id));
         if (metodo === 'PUT') return json(res, 200, produtos.editar(id, await lerJSON(req)));
         if (metodo === 'DELETE') return json(res, 200, produtos.excluir(id));
         return json(res, 405, { erro: 'Método não permitido.' });

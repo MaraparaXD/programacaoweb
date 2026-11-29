@@ -18,6 +18,8 @@
             <a href="#pedidos">Pedidos · 316 / 336</a>
             <a href="#recebimentos">Recebimentos · 1301</a>
             <a href="#cargas">Expedição · 901</a>
+            <a href="#faturamentos">Faturamentos · 1402 / 1406</a>
+            <a href="#relatorios">Relatórios</a>
             <a href="#produtos">Produtos</a>
             <a href="#movimentacoes">Movimentações</a>
         </nav>
@@ -41,44 +43,68 @@
             <article><span>Valor do estoque</span><strong id="valor-estoque">—</strong></article>
         </div>
         <p id="mensagem" role="status" aria-live="polite" hidden></p>
+        <section id="relatorios" class="panel">
+            <div class="panel-head"><div><h2>Relatórios comerciais</h2><p>Indicadores agregados no servidor para o período escolhido.</p></div></div>
+            <form id="filtros-relatorio" class="inline filters">
+                <label>De<input name="inicio" type="date"></label><label>Até<input name="fim" type="date"></label><button>Aplicar período</button>
+            </form>
+            <div class="report-columns">
+                <div><h3>Vendas por categoria</h3><div class="table-wrap"><table><thead><tr><th>Categoria</th><th>Valor</th></tr></thead><tbody id="vendas-categoria"></tbody></table></div></div>
+                <div><h3>Produtos mais vendidos</h3><div class="table-wrap"><table><thead><tr><th>Produto</th><th>Unidades</th><th>Valor</th></tr></thead><tbody id="mais-vendidos"></tbody></table></div></div>
+            </div>
+        </section>
         <section id="clientes" class="panel">
             <div class="panel-head"><div><h2>Clientes · Rotina 302</h2><p>Cadastro e consulta de clientes.</p></div></div>
             <form id="form-cliente" class="fields">
+                <input type="hidden" name="id">
                 <label>Nome ou razão social<input name="nome" required maxlength="120"></label>
+                <label>Nome fantasia<input name="nome_fantasia"></label>
                 <label>Tipo de pessoa<select name="tipo_pessoa"><option value="J">Jurídica</option><option value="F">Física</option></select></label>
                 <label>CPF ou CNPJ<input name="documento" required></label>
                 <label>Telefone<input name="telefone"></label><label>E-mail<input name="email" type="email"></label>
-                <label>Cidade<input name="cidade"></label><label>UF<input name="uf" maxlength="2"></label>
+                <label>Endereço<input name="endereco"></label><label>Número<input name="numero"></label>
+                <label>Bairro<input name="bairro"></label><label>Cidade<input name="cidade"></label><label>UF<input name="uf" maxlength="2"></label><label>CEP<input name="cep"></label>
                 <label>Limite de crédito (R$)<input name="limite" type="number" min="0" step="0.01" value="0"></label>
                 <label>Plano padrão<select name="plano_pagamento_id" id="cliente-plano"></select></label>
-                <div class="form-actions"><button>Cadastrar cliente</button></div>
+                <label>Status<select name="ativo"><option value="true">Ativo</option><option value="false">Inativo</option></select></label>
+                <div class="form-actions"><button id="salvar-cliente">Cadastrar cliente</button><button type="reset" class="secondary">Limpar</button></div>
             </form>
-            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Documento</th><th>Cidade</th><th>Plano</th><th>Status</th></tr></thead><tbody id="lista-clientes"></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Documento</th><th>Cidade</th><th>Plano</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-clientes"></tbody></table></div>
         </section>
         <section id="fornecedores" class="panel">
             <div class="panel-head"><div><h2>Fornecedores · Rotina 202</h2><p>Cadastro de fornecedores de demonstração.</p></div></div>
             <form id="form-fornecedor" class="fields">
+                <input type="hidden" name="id">
                 <label>Razão social<input name="razao_social" required></label><label>Nome fantasia<input name="nome_fantasia"></label>
                 <label>CNPJ<input name="cnpj" required></label><label>Telefone<input name="telefone"></label>
                 <label>E-mail<input name="email" type="email"></label><label>Cidade<input name="cidade"></label>
                 <label>UF<input name="uf" maxlength="2"></label><label>Endereço<input name="endereco"></label>
-                <div class="form-actions"><button>Cadastrar fornecedor</button></div>
+                <label>Status<select name="ativo"><option value="true">Ativo</option><option value="false">Inativo</option></select></label>
+                <div class="form-actions"><button id="salvar-fornecedor">Cadastrar fornecedor</button><button type="reset" class="secondary">Limpar</button></div>
             </form>
-            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Fornecedor</th><th>CNPJ</th><th>Cidade</th><th>Status</th></tr></thead><tbody id="lista-fornecedores"></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Fornecedor</th><th>CNPJ</th><th>Cidade</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-fornecedores"></tbody></table></div>
         </section>
         <section id="planos" class="panel">
             <div class="panel-head"><div><h2>Planos de pagamento · Rotina 523</h2><p>Condições de pagamento cadastradas.</p></div></div>
             <form id="form-plano" class="fields">
+                <input type="hidden" name="id">
                 <label>Código<input name="codigo" required maxlength="10"></label><label>Descrição<input name="descricao" required></label>
                 <label>Parcelas<input name="parcelas" type="number" min="1" max="24" value="1" required></label>
                 <label>Prazo em dias<input name="prazo_dias" type="number" min="0" max="365" value="0" required></label>
-                <div class="form-actions"><button>Cadastrar plano</button></div>
+                <label>Status<select name="ativo"><option value="true">Ativo</option><option value="false">Inativo</option></select></label>
+                <div class="form-actions"><button id="salvar-plano">Cadastrar plano</button><button type="reset" class="secondary">Limpar</button></div>
             </form>
-            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Descrição</th><th>Parcelas</th><th>Prazo</th><th>Status</th></tr></thead><tbody id="lista-planos"></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th>Código</th><th>Descrição</th><th>Parcelas</th><th>Prazo</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-planos"></tbody></table></div>
         </section>
         <section id="pedidos" class="panel">
-            <div class="panel-head"><div><h2>Digitar pedido · Rotina 316</h2><p>Valores e estoque são validados no servidor.</p></div></div>
+            <div class="panel-head"><div><h2>Digitar pedido · Rotina 316</h2><p>Consulta, edição e liberação de pedidos · Rotina 336</p></div></div>
+            <form id="filtros-pedidos" class="inline filters">
+                <label>Número ou cliente<input name="cliente" placeholder="Número ou nome"></label><label>Vendedor<select name="vendedor_id" id="filtro-vendedor"></select></label>
+                <label>De<input name="inicio" type="date"></label><label>Até<input name="fim" type="date"></label>
+                <label>Status<select name="status"><option value="">Todos</option><option>rascunho</option><option>pendente</option><option>liberado</option><option>em_separacao</option><option>faturado</option><option>cancelado</option></select></label><button>Filtrar pedidos</button>
+            </form>
             <form id="form-pedido" class="fields">
+                <input type="hidden" name="id">
                 <label>Cliente<select name="cliente_id" id="pedido-cliente" required></select></label>
                 <label>Filial<select name="filial_id" id="pedido-filial" required></select></label>
                 <label>Vendedor<select name="vendedor_id" id="pedido-vendedor" required></select></label>
@@ -86,8 +112,9 @@
                 <label>Forma de pagamento<select name="forma_pagamento"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="boleto">Boleto</option><option value="cartao">Cartão</option><option value="transferencia">Transferência</option></select></label>
                 <label>Previsão de entrega<input name="previsao_entrega" type="date"></label>
                 <label>Observações<input name="observacoes" maxlength="500"></label>
-                <div class="form-actions"><button type="button" class="secondary" id="adicionar-item">Adicionar produto</button><button>Salvar rascunho</button></div>
-                <div class="table-wrap full"><table><thead><tr><th>Produto</th><th>Disponível</th><th>Quantidade</th><th>Desconto %</th><th></th></tr></thead><tbody id="itens-pedido"></tbody></table></div>
+                <div class="form-actions"><button type="button" class="secondary" id="adicionar-item">Adicionar produto</button><button id="salvar-pedido">Salvar rascunho</button><button type="reset" class="secondary">Limpar</button></div>
+                <div class="table-wrap full"><table><thead><tr><th>Produto</th><th>Disponível</th><th>Quantidade</th><th>Preço unitário</th><th>Desconto %</th><th>Total estimado</th><th></th></tr></thead><tbody id="itens-pedido"></tbody></table></div>
+                <p class="order-totals full">Subtotal: <strong id="pedido-subtotal">R$ 0,00</strong> · Total estimado: <strong id="pedido-total">R$ 0,00</strong><small>Valores indicativos; o servidor calcula o pedido definitivo.</small></p>
             </form>
             <div class="table-wrap"><table><thead><tr><th>Pedido</th><th>Emissão</th><th>Cliente</th><th>Vendedor</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-pedidos"></tbody></table></div>
         </section>
@@ -96,13 +123,12 @@
             <form id="form-recebimento" class="fields">
                 <label>Fornecedor<select name="fornecedor_id" id="recebimento-fornecedor" required></select></label>
                 <label>Documento de referência<input name="documento" required></label>
-                <label>Produto<select name="produto_id" id="recebimento-produto" required></select></label>
-                <label>Quantidade<input name="quantidade" type="number" min="1" required></label>
-                <label>Custo unitário (R$)<input name="custo" type="number" min="0" step="0.01" required></label>
+                <label>Data do recebimento<input name="data_recebimento" type="date"></label>
                 <label>Observações<input name="observacoes"></label>
-                <div class="form-actions"><button>Registrar e confirmar recebimento</button></div>
+                <div class="form-actions"><button type="button" id="adicionar-item-recebimento" class="secondary">Adicionar produto</button><button>Registrar e confirmar recebimento</button></div>
+                <div class="table-wrap full"><table><thead><tr><th>Produto</th><th>Quantidade</th><th>Custo unitário (R$)</th><th>Ação</th></tr></thead><tbody id="itens-recebimento"></tbody></table></div>
             </form>
-            <div class="table-wrap"><table><thead><tr><th>Recebimento</th><th>Fornecedor</th><th>Documento</th><th>Data</th><th>Status</th><th>Total</th></tr></thead><tbody id="lista-recebimentos"></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th>Recebimento</th><th>Fornecedor</th><th>Documento</th><th>Data</th><th>Status</th><th>Total</th><th>Ações</th></tr></thead><tbody id="lista-recebimentos"></tbody></table></div>
         </section>
         <section id="cargas" class="panel">
             <div class="panel-head"><div><h2>Montar carga · Rotina 901</h2><p>Agrupe pedidos liberados, confira e fature.</p></div></div>
@@ -115,12 +141,16 @@
             </form>
             <div class="table-wrap"><table><thead><tr><th>Carga</th><th>Motorista</th><th>Destino</th><th>Data</th><th>Status</th><th>Pedidos</th><th>Ações</th></tr></thead><tbody id="lista-cargas"></tbody></table></div>
         </section>
+        <section id="faturamentos" class="panel">
+            <div class="panel-head"><div><h2>Faturamentos · Rotinas 1402 / 1406</h2><p>Comprovantes comerciais internos, sem valor fiscal.</p></div></div>
+            <div class="table-wrap"><table><thead><tr><th>Comprovante</th><th>Pedido</th><th>Cliente</th><th>Data</th><th>Valor</th><th>Ações</th></tr></thead><tbody id="lista-faturamentos"></tbody></table></div>
+        </section>
         <section id="produtos" class="panel">
             <div class="panel-head"><div><h2>Produtos</h2><p>Catálogo e disponibilidade em estoque.</p></div></div>
             <form id="form-busca" class="search" role="search">
                 <label for="busca">Buscar produto</label><div class="inline"><input id="busca" placeholder="Nome ou categoria"><button>Buscar</button></div>
             </form>
-            <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-produtos"></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Disponível</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-produtos"></tbody></table></div>
             <details class="form-panel">
                 <summary>Formulário de produto</summary>
                 <form id="form-produto" class="fields">
@@ -160,6 +190,10 @@
             </details>
             <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Valor unitário</th><th>Data (UTC)</th></tr></thead><tbody id="lista-movimentos"></tbody></table></div>
         </section>
+        <dialog id="detalhes-registro" aria-labelledby="titulo-detalhes">
+            <div class="panel-head"><h2 id="titulo-detalhes">Detalhes do registro</h2><button type="button" class="secondary" id="fechar-detalhes">Fechar</button></div>
+            <div id="conteudo-detalhes" class="detail-content"></div>
+        </dialog>
         <footer>Mini ERP · Versão acadêmica em desenvolvimento</footer>
     </main>
 </body>

@@ -13,6 +13,8 @@ O sistema integra cadastros comerciais, pedidos, estoque, recebimentos, expediç
 
 Tecnologias: Node.js 22.13 ou superior, `node:http`, `node:sqlite`, SQLite, HTML5, CSS3, JavaScript puro e Fetch API. Não há frameworks ou dependências de produção.
 
+As rotas passam por uma classificação central em `acesso.js`, que identifica módulo e operação e oferece um ponto de extensão para um verificador futuro. Nesta entrega o verificador permanece permissivo: não há autenticação nem autorização ativa.
+
 ## Banco e dados de demonstração
 
 As tabelas originais `categorias`, `produtos` e `movimentacoes` são mantidas e atualizadas por migração versionada (`PRAGMA user_version`). O script não remove registros existentes. As tabelas comerciais incluem `fornecedores`, `clientes`, `vendedores`, `filiais`, `planos_pagamento`, `pedidos`, `pedido_itens`, `recebimentos`, `recebimento_itens`, `cargas`, `carga_pedidos` e `faturamentos`, com chaves estrangeiras, restrições e índices.
@@ -35,12 +37,12 @@ Não é necessário `npm install`: o projeto usa módulos nativos. Para preserva
 | Rotina | Módulo | Implementação |
 |---|---|---|
 | 1122 | Ajuste de entrada/saída de estoque | Justificativa obrigatória; respeita reservas |
-| 202 | Fornecedores | API CRUD e cadastro/listagem na interface |
-| 203 | Produtos | CRUD existente ampliado; estoque muda por movimentação |
-| 302 | Clientes | API CRUD, inativação e cadastro/listagem na interface |
+| 202 | Fornecedores | CRUD e detalhes na interface; dependências bloqueiam exclusão |
+| 203 | Produtos | CRUD e detalhes na interface; estoque muda por movimentação |
+| 302 | Clientes | CRUD, detalhes e inativação na interface; histórico bloqueia exclusão |
 | 316 | Digitação de pedido | Múltiplos itens, rascunho e cálculo no servidor |
-| 336 | Alteração/liberação de pedido | Filtros, consulta, edição pela API e transições validadas |
-| 523 | Planos de pagamento | API CRUD, valores iniciais e cadastro/listagem na interface |
+| 336 | Alteração/liberação de pedido | Consulta filtrada, detalhes, edição de rascunho/pendente e transições validadas |
+| 523 | Planos de pagamento | CRUD, detalhes e valores iniciais na interface |
 | 901 | Montagem de carga | Pedidos liberados, separação, conferência e faturamento da carga |
 | 1301 | Recebimento | Confirmação transacional com entrada de estoque |
 | 1402 | Faturamento de carga | Disponível após conferência |
@@ -59,7 +61,7 @@ Não é necessário `npm install`: o projeto usa módulos nativos. Para preserva
 | Método e rota | Uso |
 |---|---|
 | `GET/POST /api/produtos` | Lista e cadastra produtos; aceita `nome`, `busca`, filtros, paginação e ordenação |
-| `GET/PUT/DELETE /api/produtos/:id` | Consulta, altera cadastro ou exclui produto sem histórico |
+| `GET/PUT/DELETE /api/produtos/:id` | Consulta detalhes, altera cadastro ou exclui produto sem histórico |
 | `GET /api/categorias` | Lista categorias |
 | `GET/POST /api/clientes` | Lista/cadastra clientes |
 | `GET/PUT/DELETE /api/clientes/:id` | Consulta/altera/exclui cliente sem pedidos |
@@ -73,11 +75,13 @@ Não é necessário `npm install`: o projeto usa módulos nativos. Para preserva
 | `GET/PUT /api/pedidos/:id` | Consulta detalhes ou altera pedido elegível |
 | `POST /api/pedidos/:id/confirmar`, `/liberar`, `/cancelar`, `/faturar` | Transições do pedido e faturamento individual |
 | `GET/POST /api/recebimentos` | Consulta ou registra recebimento |
+| `GET /api/recebimentos/:id` | Consulta cabeçalho, fornecedor e itens recebidos |
 | `POST /api/recebimentos/:id/confirmar` | Confirma recebimento uma única vez |
 | `GET/POST /api/cargas` | Consulta ou cria carga |
 | `GET /api/cargas/:id` | Detalha carga e produtos consolidados |
 | `POST /api/cargas/:id/separar`, `/conferir`, `/cancelar`, `/faturar` | Atualiza a carga ou fatura pedidos conferidos |
 | `GET /api/faturamentos` | Lista comprovantes internos |
+| `GET /api/faturamentos/:id` | Consulta comprovante e itens do pedido faturado |
 | `GET /api/movimentacoes`, `POST /api/movimentacoes` | Histórico, entrada ou venda avulsa |
 | `POST /api/estoque/ajustes` | Ajuste de estoque com justificativa |
 | `GET /api/relatorio`, `GET /api/dashboard` | Indicadores e agregações SQL; aceitam período `inicio`/`fim` |
@@ -86,15 +90,17 @@ Listagens aceitam `pagina` e `limite` (até 100) e devolvem `{itens, total}` qua
 
 ## Interface
 
-O menu navega entre painel, cadastros, pedidos, recebimentos, cargas, produtos e movimentações. A tela permite cadastrar clientes, fornecedores e planos; digitar pedido com vários itens; confirmar recebimento; acompanhar estoque e executar transições de pedidos/cargas. A interface tem layout responsivo e feedback de erro/sucesso sem recarregar a página.
+O menu navega entre painel, relatórios, cadastros, pedidos, recebimentos, cargas, faturamentos, produtos e movimentações. As tabelas comerciais oferecem detalhes por ID, edição e exclusão/inativação quando a regra permite. A rotina 336 permite filtrar, consultar e editar pedidos em rascunho ou pendentes. O recebimento aceita vários itens; cargas expõem separação, conferência, cancelamento e faturamento. A interface tem layout responsivo e feedback sem recarregar a página.
 
 ## Testes
 
-`npm test` cria bancos SQLite temporários e cobre CRUD básico de produtos, clientes, fornecedores e planos; validações; persistência; migração de banco legado; recebimento duplicado; reservas e rollback; carga; faturamento e transições. A execução validada neste ciclo passou com 15 testes (15 aprovados, 0 falhos). A página também foi aberta no Chrome headless: a API conectou e carregou os dados do painel e dos módulos. Não foi feita automação de cliques para percorrer todos os formulários.
+`npm test` cria bancos SQLite temporários e cobre CRUD básico de produtos, clientes, fornecedores e planos; validações; persistência; migração de banco legado; recebimento duplicado; reservas e rollback; carga; faturamento, transições e classificação central de operações. A execução validada neste ciclo passou com 16 testes (16 aprovados, 0 falhos). O Chrome headless verificou detalhes e edição de cliente/pedido, recebimento com vários itens e filtros de relatório.
 
 ## Limitações
 
-Aplicação acadêmica local, sem autenticação e sem concorrência de múltiplos usuários em escala. A API permite editar os cadastros e pedidos, mas a interface ainda não expõe todas as telas de edição/exclusão. Os fluxos fiscais, integração externa, separação por coletor, transportadora e contas a receber estão fora do escopo.
+Aplicação acadêmica local, sem autenticação/autorização ativa e sem concorrência de múltiplos usuários em escala. O ponto de extensão central para permissões está em `acesso.js`; IAM/RBAC ficam para a especificação e etapa futuras. A interface não oferece controles de página para listagens paginadas, embora a API aceite paginação. Fluxos fiscais, integração externa, separação por coletor, transportadora e contas a receber estão fora do escopo.
+
+A [matriz de conformidade acadêmica](MATRIZ_CONFORMIDADE.md) registra requisitos, evidências e validações executadas.
 
 ## Referências consultadas
 

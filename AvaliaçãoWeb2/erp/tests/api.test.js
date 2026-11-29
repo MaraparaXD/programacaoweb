@@ -6,6 +6,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { once } = require('node:events');
+const acesso = require('../acesso');
 
 // Inicia o servidor em uma porta livre, usando um banco de teste isolado.
 async function iniciarServidor(caminho) {
@@ -45,6 +46,16 @@ async function chamar(base, rota, status, metodo = 'GET', dados) {
     assert.match(resposta.headers.get('content-type'), /application\/json/);
     return resposta.json();
 }
+
+test('Rotas comerciais são classificadas para futura verificação central de permissões', () => {
+    assert.deepEqual(acesso.contextoDaRota('PUT', '/api/pedidos/12'), {
+        modulo: 'pedidos', acao: 'editar', metodo: 'PUT', caminho: '/api/pedidos/12'
+    });
+    assert.deepEqual(acesso.contextoDaRota('POST', '/api/cargas/5/conferir'), {
+        modulo: 'cargas', acao: 'conferir', metodo: 'POST', caminho: '/api/cargas/5/conferir'
+    });
+    assert.equal(acesso.contextoDaRota('DELETE', '/api/clientes/3').acao, 'excluir');
+});
 
 test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 20000 }, async t => {
     const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-'));
@@ -130,6 +141,7 @@ test('ERP: recebimento, pedido, carga e faturamento com reservas', { timeout: 20
             const recebido = await chamar(base, '/recebimentos', 201, 'POST', {
                 fornecedor_id: 1, documento: 'TESTE-001', itens: [{ produto_id: 1, quantidade: 3, custo_unitario_centavos: 1200 }]
             });
+            assert.equal((await chamar(base, `/recebimentos/${recebido.id}`, 200)).itens.length, 1);
             await chamar(base, '/recebimentos/' + recebido.id + '/confirmar', 200, 'POST', {});
             await chamar(base, '/recebimentos/' + recebido.id + '/confirmar', 409, 'POST', {});
             await chamar(base, '/recebimentos', 409, 'POST', {
@@ -149,6 +161,12 @@ test('ERP: recebimento, pedido, carga e faturamento com reservas', { timeout: 20
             assert.equal(pedido.total_centavos, 3402);
             await chamar(base, `/pedidos/${pedidoId}/confirmar`, 200, 'POST', {});
             assert.equal((await chamar(base, '/produtos/1', 200)).estoque_reservado, 2);
+            const editado = await chamar(base, `/pedidos/${pedidoId}`, 200, 'PUT', {
+                cliente_id: 4, filial_id: 1, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro',
+                itens: [{ produto_id: 1, quantidade: 3, desconto_percentual: 10 }]
+            });
+            assert.equal(editado.total_centavos, 5103);
+            assert.equal((await chamar(base, '/produtos/1', 200)).estoque_reservado, 3);
             await chamar(base, `/pedidos/${pedidoId}/liberar`, 200, 'POST', {});
             const carga = await chamar(base, '/cargas', 201, 'POST', {
                 motorista: 'Motorista teste', veiculo: 'Van', placa: 'ABC1D23', destino: 'Santarém',
@@ -162,6 +180,7 @@ test('ERP: recebimento, pedido, carga e faturamento com reservas', { timeout: 20
             await chamar(base, `/cargas/${cargaId}/conferir`, 200, 'POST', {});
             const faturamento = await chamar(base, `/cargas/${cargaId}/faturar`, 200, 'POST', {});
             assert.equal(faturamento.faturamentos.length, 1);
+            assert.equal((await chamar(base, `/faturamentos/${faturamento.faturamentos[0].id}`, 200)).itens.length, 1);
             assert.equal((await chamar(base, '/pedidos/' + pedidoId, 200)).status, 'faturado');
             assert.equal((await chamar(base, '/produtos/1', 200)).estoque_reservado, 0);
             assert.equal((await chamar(base, `/pedidos/${pedidoId}/faturar`, 409, 'POST', {})).erro !== undefined, true);

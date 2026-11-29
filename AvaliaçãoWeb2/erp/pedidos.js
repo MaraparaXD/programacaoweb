@@ -189,7 +189,9 @@ function listar(parametros) {
     const ordem = parametros.get('ordem') ? ordenacao(parametros, colunas, 'numero') : ' ORDER BY p.id DESC';
     const itens = db.prepare(`SELECT p.id, p.data_emissao, p.previsao_entrega, p.status, p.total_centavos,
         p.cliente_id, c.nome AS cliente, v.nome AS vendedor, pl.descricao AS plano_pagamento,
-        (SELECT COUNT(*) FROM pedido_itens i WHERE i.pedido_id = p.id) AS total_itens` + juncao + filtro + ordem +
+        (SELECT COUNT(*) FROM pedido_itens i WHERE i.pedido_id = p.id) AS total_itens,
+        (SELECT c.id FROM carga_pedidos cp JOIN cargas c ON c.id = cp.carga_id
+            WHERE cp.pedido_id = p.id AND cp.ativo = 1 AND c.status <> 'cancelada' LIMIT 1) AS carga_id` + juncao + filtro + ordem +
         ' LIMIT ? OFFSET ?').all(...valores, limite, deslocamento);
     return { itens, total };
 }

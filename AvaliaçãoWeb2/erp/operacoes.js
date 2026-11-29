@@ -187,6 +187,15 @@ function listarFaturamentos(parametros) {
         ORDER BY f.id DESC LIMIT ? OFFSET ?`).all(limite, deslocamento);
 }
 
+function obterFaturamento(id) {
+    const faturamento = db.prepare(`SELECT f.*, p.cliente_id, c.nome AS cliente FROM faturamentos f
+        JOIN pedidos p ON p.id = f.pedido_id JOIN clientes c ON c.id = p.cliente_id WHERE f.id = ?`).get(id);
+    if (!faturamento) falhar('Faturamento não encontrado.', 404);
+    faturamento.itens = db.prepare(`SELECT i.*, pr.nome AS produto, pr.unidade FROM pedido_itens i
+        JOIN produtos pr ON pr.id = i.produto_id WHERE i.pedido_id = ?`).all(faturamento.pedido_id);
+    return faturamento;
+}
+
 function relatorio(parametros) {
     const inicio = parametros.get('inicio') || '0000-01-01';
     const fim = parametros.get('fim') || '9999-12-31';
@@ -211,4 +220,4 @@ function relatorio(parametros) {
 }
 
 module.exports = { criarRecebimento, obterRecebimento, confirmarRecebimento, listarRecebimentos,
-    listarCargas, obterCarga, criarCarga, atualizarCarga, faturarPedido, faturarCarga, listarFaturamentos, relatorio };
+    listarCargas, obterCarga, criarCarga, atualizarCarga, faturarPedido, faturarCarga, listarFaturamentos, obterFaturamento, relatorio };

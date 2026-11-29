@@ -6,13 +6,19 @@ const { DatabaseSync } = require('node:sqlite');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { once } = require('node:events');
+const { randomBytes } = require('node:crypto');
 const acesso = require('../acesso');
+const auth = require('../auth');
+const sessoes = new Map();
+const senhasPorBanco = new Map();
 
 // Inicia o servidor em uma porta livre, usando um banco de teste isolado.
 async function iniciarServidor(caminho) {
+    const senhaAdmin = senhasPorBanco.get(caminho) || randomBytes(24).toString('base64url');
+    senhasPorBanco.set(caminho, senhaAdmin);
     const processo = spawn(process.execPath, ['servidor.js'], {
         cwd: join(__dirname, '..'),
-        env: { ...process.env, ERP_BANCO: caminho, PORT: '0' }
+        env: { ...process.env, ERP_BANCO: caminho, PORT: '0', ADMIN_USERNAME: 'adm', ADMIN_PASSWORD: senhaAdmin }
     });
     const endereco = await new Promise((resolve, reject) => {
         processo.once('error', reject);
@@ -22,7 +28,12 @@ async function iniciarServidor(caminho) {
             if (url) resolve(url[0]);
         });
     });
-    return { processo, endereco };
+    const respostaLogin = await fetch(endereco + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'adm', senha: senhaAdmin }) });
+    if (respostaLogin.status !== 200) { processo.kill(); throw new Error('Login administrativo do teste falhou.'); }
+    const cookies = respostaLogin.headers.getSetCookie().map(item => item.split(';')[0]);
+    const sessao = { cookie: cookies.join('; '), csrf: cookies.find(item => item.startsWith('erp_csrf='))?.split('=')[1] };
+    sessoes.set(endereco, sessao);
+    return { processo, endereco, senhaAdmin };
 }
 
 // Encerra o processo para verificar a persistência em uma nova execução.
@@ -36,9 +47,11 @@ async function parar(servidor) {
 
 // Executa uma requisição e verifica o status e o retorno JSON.
 async function chamar(base, rota, status, metodo = 'GET', dados) {
-    const opcoes = { method: metodo };
+    const sessao = sessoes.get(base);
+    const opcoes = { method: metodo, headers: { Cookie: sessao.cookie } };
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(metodo)) opcoes.headers['X-CSRF-Token'] = decodeURIComponent(sessao.csrf || '');
     if (dados !== undefined) {
-        opcoes.headers = { 'Content-Type': 'application/json' };
+        opcoes.headers['Content-Type'] = 'application/json';
         opcoes.body = JSON.stringify(dados);
     }
     const resposta = await fetch(base + '/api' + rota, opcoes);
@@ -55,6 +68,129 @@ test('Rotas comerciais são classificadas para futura verificação central de p
         modulo: 'cargas', acao: 'conferir', metodo: 'POST', caminho: '/api/cargas/5/conferir'
     });
     assert.equal(acesso.contextoDaRota('DELETE', '/api/clientes/3').acao, 'excluir');
+});
+
+test('IAM: login, CSRF, senha inicial, RBAC, logout e proteção do último administrador', { timeout: 20000 }, async t => {
+    const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-iam-'));
+    let servidor;
+    try {
+        servidor = await iniciarServidor(join(pasta, 'iam.sqlite'));
+        const { endereco: base, senhaAdmin } = servidor;
+        await t.test('API exige sessão e rejeita senha incorreta', async () => {
+            const semSessao = await fetch(base + '/api/produtos');
+            assert.equal(semSessao.status, 401);
+            const falha = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'adm', senha: randomBytes(16).toString('hex') }) });
+            assert.equal(falha.status, 401);
+            assert.equal((await falha.json()).erro, 'Usuário ou senha inválidos.');
+        });
+        await t.test('Último administrador não pode ser desativado', async () => {
+            const administradores = await chamar(base, '/admin/usuarios?busca=adm', 200);
+            await chamar(base, `/admin/usuarios/${administradores[0].id}`, 409, 'PUT', { ...administradores[0], ativo: false });
+        });
+        await t.test('Senha temporária exige troca e as permissões bloqueiam administração', async () => {
+            const pedidoFilialUm = await chamar(base, '/pedidos', 201, 'POST', {
+                cliente_id: 4, filial_id: 1, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro',
+                itens: [{ produto_id: 1, quantidade: 1 }]
+            });
+            const perfis = await chamar(base, '/admin/perfis', 200);
+            const perfilVendedor = perfis.find(perfil => perfil.codigo === 'vendedor');
+            const novo = await chamar(base, '/admin/usuarios', 201, 'POST', { nome: 'Conta de teste', usuario: 'teste_vendedor', perfil_id: perfilVendedor.id, filiais: [2] });
+            const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'teste_vendedor', senha: novo.senha_temporaria }) });
+            assert.equal(login.status, 200);
+            const dadosLogin = await login.json();
+            assert.equal(dadosLogin.troca_senha, true);
+            const cookies = login.headers.getSetCookie().map(item => item.split(';')[0]);
+            const cookie = cookies.join('; ');
+            const csrf = decodeURIComponent(cookies.find(item => item.startsWith('erp_csrf=')).split('=')[1]);
+            const bloqueado = await fetch(base + '/api/produtos', { headers: { Cookie: cookie } });
+            assert.equal(bloqueado.status, 403);
+            const troca = await fetch(base + '/api/auth/senha', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ senha_atual: novo.senha_temporaria, senha_nova: 'NovaSenhaLocal-2026!' }) });
+            assert.equal(troca.status, 200);
+            const negado = await fetch(base + '/api/admin/usuarios', { headers: { Cookie: cookie } });
+            assert.equal(negado.status, 403);
+            const custo = await fetch(base + '/api/produtos/1', { headers: { Cookie: cookie } });
+            assert.equal(custo.status, 200);
+            assert.equal(Object.hasOwn(await custo.json(), 'custo_centavos'), false);
+            const pedidoAlheio = await fetch(base + `/api/pedidos/${pedidoFilialUm.id}`, { headers: { Cookie: cookie } });
+            assert.equal(pedidoAlheio.status, 404);
+            const listaPedidos = await fetch(base + '/api/pedidos', { headers: { Cookie: cookie } });
+            assert.equal((await listaPedidos.json()).itens.some(item => item.id === pedidoFilialUm.id), false);
+            const pedidoOutraFilial = await fetch(base + '/api/pedidos', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ cliente_id: 4, filial_id: 1, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro', itens: [{ produto_id: 1, quantidade: 1 }] }) });
+            assert.equal(pedidoOutraFilial.status, 404);
+            const semCsrf = await fetch(base + '/api/admin/perfis', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: 'Inválido' }) });
+            assert.equal(semCsrf.status, 403);
+            const logout = await fetch(base + '/api/auth/logout', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: '{}' });
+            assert.equal(logout.status, 200);
+            assert.equal((await (await fetch(base + '/api/auth/session', { headers: { Cookie: cookie } })).json()).autenticado, false);
+        });
+        assert.ok(senhaAdmin.length >= 12);
+    } finally {
+        await parar(servidor);
+        rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('IAM: clonagem independente, perfil inativo, negação individual e expiração', { timeout: 20000 }, async t => {
+    const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-iam-regras-'));
+    const caminho = join(pasta, 'iam.sqlite');
+    let servidor;
+    try {
+        servidor = await iniciarServidor(caminho);
+        const base = servidor.endereco;
+        const perfis = await chamar(base, '/admin/perfis', 200);
+        const perfilConsulta = perfis.find(perfil => perfil.codigo === 'consulta');
+        const matrizConsulta = await chamar(base, `/admin/perfis/${perfilConsulta.id}/permissoes`, 200);
+        const consultarProduto = matrizConsulta.find(item => item.codigo === 203 && item.acao === 'consultar');
+        const perfilNovo = await chamar(base, '/admin/perfis', 201, 'POST', { nome: 'Consulta temporária' });
+        await chamar(base, `/admin/permissoes/perfil/${perfilNovo.id}`, 200, 'PUT', { permissoes: [{ permissao_id: consultarProduto.permissao_id, permitido: true }] });
+        const clone = await chamar(base, `/admin/perfis/${perfilNovo.id}/clonar`, 201, 'POST', { nome: 'Clone independente' });
+        await chamar(base, `/admin/permissoes/perfil/${perfilNovo.id}`, 200, 'PUT', { permissoes: [{ permissao_id: consultarProduto.permissao_id, permitido: false }] });
+        const matrizClone = await chamar(base, `/admin/perfis/${clone.id}/permissoes`, 200);
+        assert.equal(matrizClone.find(item => item.permissao_id === consultarProduto.permissao_id).permitido, 1);
+
+        const novo = await chamar(base, '/admin/usuarios', 201, 'POST', { nome: 'Conta restrita', usuario: 'conta_restrita', perfil_id: perfilConsulta.id });
+        const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'conta_restrita', senha: novo.senha_temporaria }) });
+        assert.equal(login.status, 200);
+        const cookie = login.headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+        const csrf = decodeURIComponent(login.headers.getSetCookie().find(item => item.startsWith('erp_csrf=')).split(';')[0].split('=')[1]);
+        const troca = await fetch(base + '/api/auth/senha', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ senha_atual: novo.senha_temporaria, senha_nova: 'SenhaNovaRestrita-2026!' }) });
+        assert.equal(troca.status, 200);
+
+        const usuarios = await chamar(base, '/admin/usuarios?busca=conta_restrita', 200);
+        const id = usuarios[0].id;
+        const matrizUsuario = await chamar(base, `/admin/usuarios/${id}/permissoes`, 200);
+        const negar = matrizUsuario.find(item => item.codigo === 203 && item.acao === 'consultar');
+        await chamar(base, `/admin/permissoes/usuario/${id}`, 200, 'PUT', { permissoes: [{ permissao_id: negar.permissao_id, permitido: false }] });
+        const reLogin = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'conta_restrita', senha: 'SenhaNovaRestrita-2026!' }) });
+        assert.equal(reLogin.status, 200);
+        const cookieNovo = reLogin.headers.getSetCookie().map(item => item.split(';')[0]).join('; ');
+        assert.equal((await fetch(base + '/api/produtos', { headers: { Cookie: cookieNovo } })).status, 403);
+
+        const cloneUser = await chamar(base, '/admin/usuarios', 201, 'POST', { nome: 'Perfil inativo', usuario: 'perfil_inativo', perfil_id: clone.id });
+        await chamar(base, `/admin/perfis/${clone.id}`, 200, 'PUT', { ...clone, ativo: false });
+        const loginInativo = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'perfil_inativo', senha: cloneUser.senha_temporaria }) });
+        assert.equal(loginInativo.status, 401);
+
+        const usuarioDesativado = await chamar(base, '/admin/usuarios', 201, 'POST', { nome: 'Conta desativada', usuario: 'conta_desativada', perfil_id: perfilConsulta.id });
+        const listaUsuarios = await chamar(base, '/admin/usuarios?busca=conta_desativada', 200);
+        await chamar(base, `/admin/usuarios/${listaUsuarios[0].id}`, 200, 'PUT', { ...listaUsuarios[0], ativo: false });
+        const loginDesativado = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: 'conta_desativada', senha: usuarioDesativado.senha_temporaria }) });
+        assert.equal(loginDesativado.status, 401);
+
+        const tok = decodeURIComponent(cookieNovo.split('; ').find(item => item.startsWith('erp_sessao=')).split('=')[1]);
+        await parar(servidor);
+        servidor = await iniciarServidor(caminho);
+        const sessaoPersistida = await fetch(servidor.endereco + '/api/auth/session', { headers: { Cookie: cookieNovo } });
+        assert.equal((await sessaoPersistida.json()).autenticado, true);
+        const bancoTeste = new DatabaseSync(caminho);
+        bancoTeste.prepare('UPDATE sessoes SET expira_em=0 WHERE token_hash=?').run(auth.hash(tok));
+        bancoTeste.close();
+        const sessaoExpirada = await fetch(servidor.endereco + '/api/auth/session', { headers: { Cookie: cookieNovo } });
+        assert.equal((await sessaoExpirada.json()).autenticado, false);
+    } finally {
+        await parar(servidor);
+        rmSync(pasta, { recursive: true, force: true });
+    }
 });
 
 test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 20000 }, async t => {
@@ -92,7 +228,8 @@ test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 2
             await chamar(base, '/produtos', 400, 'POST', { ...dados, nome: ' ' });
             await chamar(base, '/produtos', 400, 'POST', { ...dados, categoria_id: 99 });
             await chamar(base, '/produtos', 400, 'POST', null);
-            const resposta = await fetch(base + '/api/produtos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+            const sessao = sessoes.get(base);
+            const resposta = await fetch(base + '/api/produtos', { method: 'POST', headers: { Cookie: sessao.cookie, 'X-CSRF-Token': decodeURIComponent(sessao.csrf), 'Content-Type': 'application/json' }, body: '{' });
             assert.equal(resposta.status, 400);
             await chamar(base, '/produtos/9999', 404);
             assert.equal((await chamar(base, '/produtos', 200)).length, produtosIniciais + 1);
@@ -125,6 +262,7 @@ test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 2
     } finally {
         await parar(servidor);
         rmSync(pasta, { recursive: true, force: true });
+        if (servidor) sessoes.delete(servidor.endereco);
     }
 });
 
@@ -259,7 +397,7 @@ test('Migração atualiza banco da etapa anterior preservando seus produtos', { 
         assert.equal(produto.nome, 'Caderno universitário');
         assert.ok((await chamar(base, '/produtos', 200)).length >= 10);
         const verificador = new DatabaseSync(caminho, { readOnly: true });
-        assert.equal(verificador.prepare('PRAGMA user_version').get().user_version, 2);
+        assert.equal(verificador.prepare('PRAGMA user_version').get().user_version, 4);
         verificador.close();
     } finally {
         await parar(servidor);

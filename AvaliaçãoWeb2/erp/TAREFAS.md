@@ -1,27 +1,23 @@
-# Estado das funcionalidades
+# Estado da entrega
 
-## Concluído
+## Implementado
 
-- [x] Preservar rotas e dados da etapa anterior com migração SQLite idempotente.
-- [x] Manter pelo menos dez produtos iniciais e cadastros/operações fictícios de demonstração.
-- [x] Implementar CRUD, validação e detalhes por ID para produtos, clientes, fornecedores e planos.
-- [x] Oferecer edição, exclusão protegida por dependências e inativação de cadastros comerciais na interface.
-- [x] Implementar busca, paginação e ordenação no servidor nas listagens compatíveis.
-- [x] Implementar estoque físico, reservado e disponível; impedir saídas sobre reservas.
-- [x] Implementar pedido com múltiplos itens e edição pela rotina 336 em rascunho/pendente com recálculo e reservas atômicas.
-- [x] Implementar recebimento com vários itens, confirmação atômica e consulta detalhada.
-- [x] Implementar carga com consolidação, separação, conferência, cancelamento e faturamento.
-- [x] Implementar faturamento direto por pedido, comprovante interno e detalhes.
-- [x] Implementar filtros visuais por período e agregações SQL para relatórios.
-- [x] Padronizar formulários, tabelas, botões, mensagens, estados vazios e responsividade.
-- [x] Revisar ações da interface e rotas de detalhe para todos os módulos comerciais.
-- [x] Preparar classificação central de módulo/operação para futura verificação de permissões em `acesso.js`, sem implementar IAM.
-- [x] Atualizar README e matriz acadêmica com evidências reais.
-- [x] Validar `npm test`, inicialização repetida, sintaxe e fluxos de detalhe/edição no Chrome headless.
+- [x] Preservar os módulos comerciais e migrar o banco sem apagar dados.
+- [x] Implementar login, logout, troca obrigatória de senha temporária e recuperação administrativa local.
+- [x] Persistir sessões com expiração, cookies HttpOnly/Secure e proteção CSRF.
+- [x] Criar os sete perfis iniciais com grants idempotentes e administração central de usuários/perfis.
+- [x] Associar rotas a rotinas reais, checar RBAC no servidor e permitir exceções por usuário/perfil.
+- [x] Proteger último administrador, rotinas administrativas e dados por filial/custo/relatório.
+- [x] Registrar eventos de autenticação, administração e alterações comerciais.
+- [x] Criar `.env.example`, ignorar segredos e atualizar README, matriz e documentação.
+- [x] Executar testes automatizados: 21 passaram, 0 falharam.
 
-## Fora desta etapa
+## Pendente
 
-- [ ] Implementar autenticação, IAM ou RBAC após receber a especificação própria.
-- [ ] Publicar/deployar em produção quando houver autorização e configuração.
-- [ ] Confirmar com o grupo a declaração da ferramenta Gemini/Antigravity, caso tenha sido usada.
-- [ ] Executar revisão acadêmica final dos integrantes e confirmar os critérios do professor.
+- [x] Final `node --check`, `npm test` and `git diff --check` completed.
+- [ ] Browser UI test: Chrome headless launch is blocked by the environment.
+- [ ] Obter acesso SSH permitido; chave local foi recusada e a ferramenta bloqueou tentativa automatizada por senha.
+- [ ] Inspecionar a VPS antes de qualquer alteração para não afetar portfólio ou outros serviços.
+- [ ] Configurar systemd, Nginx e Certbot, depois validar DNS, HTTPS e reinicialização.
+- [ ] O deploy ainda não foi realizado.
+- [ ] Conferir PDF do professor e completar a declaração de outras ferramentas de IA se aplicável.

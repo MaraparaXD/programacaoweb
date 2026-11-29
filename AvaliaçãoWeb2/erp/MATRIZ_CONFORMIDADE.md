@@ -1,38 +1,39 @@
-# Matriz de conformidade acadêmica
+# Matriz de conformidade acadêmica e IAM
 
-Esta matriz registra a implementação observada nesta branch e a validação realmente executada. O ERP não contém uma cópia do PDF do professor; os requisitos avaliados abaixo consolidam a proposta e os critérios acadêmicos já documentados no repositório e no escopo do projeto.
+Esta matriz registra o estado observado na branch `erp-winthor`. O PDF original do professor não está presente no repositório; os requisitos acadêmicos listados são os que já estavam documentados no projeto e não substituem a conferência do PDF pelo grupo.
 
-## Requisitos obrigatórios
+## Requisitos comerciais e acadêmicos
 
-| Requisito | Situação | Evidência |
+| Requisito | Estado | Evidência |
 |---|---|---|
-| API REST própria e servidor HTTP local | Atendido | `servidor.js`; rotas em `README.md` |
-| Banco persistente e script de inicialização | Atendido | SQLite; `npm run banco`; migração versionada sem apagar registros |
-| Pelo menos dez registros iniciais | Atendido | Dez produtos legados mais seis produtos fictícios |
-| CRUD completo de produtos pela interface | Atendido | Cadastro, detalhe, edição, exclusão e busca com Fetch |
-| Fetch e atualização da tela sem F5 | Atendido | Formulários e ações de tabelas atualizam módulos após resposta |
-| Mensagens visíveis de sucesso e erro | Atendido | Região `aria-live`; erros HTTP apresentados ao usuário |
-| Validação de campos e tratamento de requisições inválidas | Atendido | Validação no navegador e servidor; testes de erros HTTP |
-| README e execução documentada | Atendido | Instalação, banco, servidor e testes documentados no README |
-| Responsividade e acessibilidade básica | Atendido | CSS responsivo; formulários rotulados e feedback com `aria-live` |
+| Node.js, API REST, Fetch e SQLite | Atendido | `servidor.js`, `public/app.js`, `banco.js` |
+| Dez ou mais registros de demonstração | Atendido | scripts de dados existentes e migração aditiva |
+| CRUD e detalhes por ID de produtos e cadastros | Atendido | módulos comerciais e rotas `GET/:id` |
+| Pedido rotina 336 com reservas e estados | Atendido | `pedidos.js`, testes transacionais |
+| Relatórios com filtros e agregação SQL | Atendido | `operacoes.relatorio` |
+| Interface responsiva e feedback | Atendido | HTML/CSS/JS existentes |
+| Autenticação sem cadastro público | Implementado | login, sessão persistida, logout e troca de senha |
+| Senhas e tokens protegidos | Implementado | scrypt/salt e hashes de token em `auth.js` |
+| CSRF, expiração e limitação de login | Implementado | cookies, token CSRF, expiração de sessão e limitador por conta/origem |
+| Perfis RBAC iniciais | Implementado | migração 3 e `banco/migracao_v3.sql` |
+| Rotinas 528, 529, 530 e 131 | Implementado | administração, catálogo real, matriz e escopo de dados |
+| Auditoria não editável pela aplicação | Implementado | tabela e consulta filtrada; não há rota de edição/exclusão |
+| Escopo por filial em pedidos | Implementado | consultas e verificações de detalhe/criação/alteração |
+| Proteção de custo e valores financeiros | Implementado | permissões distintas e mascaramento de campos sem acesso |
+| README e documentação de IAM/segurança/deploy | Atendido | `README.md` e `docs/` |
 
-## Bônus acadêmicos
+## Testes e validações executadas
 
-| Requisito | Situação | Evidência |
-|---|---|---|
-| Pesquisa executada no servidor | Atendido | Produtos, pedidos e cadastros com filtros SQL |
-| Tela dedicada de detalhes | Atendido | Diálogo para produtos, clientes, fornecedores, planos, pedidos, recebimentos, cargas e faturamentos; dados consultados por ID |
-| Paginação e ordenação | Atendido na API | Listagens compatíveis aceitam paginação e ordenação; a interface carrega os resultados sem controles de página |
-| Tabelas relacionadas | Atendido | Clientes/pedidos, produtos/categorias/fornecedores, cargas/pedidos e recebimentos/itens |
-| Relatórios com agregações no banco | Atendido | Totais, vendas por categoria e produtos vendidos usam `COUNT`, `SUM` e `GROUP BY` |
+- `npm test`: **21 passaram, 0 falharam**, executado com Node.js 26.13.1. Inclui regressão comercial, migração legada, login, senha temporária, CSRF, RBAC, último administrador, escopo por filial, custos, logout e persistência.
+- `node --check` on main JavaScript files, including admin.js, pedidos.js, operacoes.js, produtos.js and tests: passed at final review.
+- Chrome headless launch was blocked by the environment; visual flows were not confirmed.
+- Migração 3: validada pela suíte em banco SQLite temporário; banco de produção não foi migrado.
+- Deploy: não executado. SSH por chave foi recusado e a ferramenta bloqueou a tentativa automatizada com senha. Não foram inspecionados host, Nginx, portas, systemd ou certificado.
 
-## Validação executada
+## Pendências
 
-- `npm test`: **16 testes passaram, nenhum falhou**; inclui CRUD, migração de banco antigo, atualização de pedido confirmado, reserva/rollback, recebimento duplicado, cargas, faturamento, persistência e classificação das rotas para o futuro verificador central.
-- `npm run banco`: executado duas vezes, sem duplicar os dados iniciais.
-- `node --check` nos arquivos JavaScript e `git diff --check`: sem erros.
-- Chrome headless com banco temporário: carregamento da API, detalhes/edição de cliente, edição de pedido, recebimento com múltiplos itens e submissão dos filtros de relatório confirmados.
-
-## Fora do escopo desta etapa
-
-Autenticação, IAM, RBAC e deploy em produção não foram implementados. A interface não oferece controle visual de páginas para resultados paginados; a API possui os parâmetros. A confirmação acadêmica de uso de Gemini/Antigravity continua a cargo do grupo, pois não há evidência desse uso neste ciclo.
+- Repetir sintaxe e suíte depois das últimas alterações e realizar testes reais no navegador se houver navegador de automação disponível.
+- Obter um método de SSH permitido para inspeção e deploy, sem publicar senha ou chave.
+- Conferir o PDF do professor; ele não foi encontrado no projeto fornecido.
+- Confirmar com o grupo a declaração de uso de Gemini/Antigravity se aplicável.
+- Validar DNS, porta 3001, serviços existentes, Nginx, systemd, Certbot, login e persistência na VPS antes de afirmar publicação.

@@ -460,6 +460,23 @@ dialog::backdrop { background: #10203388; }
 
 .order-totals small { display: block; color: #64748b; font-weight: 400; }
 
+body:not(.authenticated) > :not(#login-screen) { display: none !important; }
+body.authenticated #login-screen { display: none; }
+.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #eef3f7; }
+.login-card { width: min(430px, 100%); display: grid; gap: 16px; padding: 34px; background: white; border: 1px solid #dce4eb; border-radius: 14px; box-shadow: 0 18px 50px #18304718; }
+.login-card h1 { margin: 8px 0 0; font-size: 24px; }
+.login-card label { display: grid; gap: 7px; font-weight: 600; }
+.password-field { display: flex; gap: 8px; }
+.password-field input { flex: 1; min-width: 0; }
+.account { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.admin-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-bottom: 24px; }
+.permission-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 12px 0; }
+.permission-item { display: flex; gap: 8px; align-items: flex-start; padding: 8px; background: #f4f7f9; border-radius: 5px; }
+.permission-item input { margin: 2px 0 0; }
+.erro { color: #a32626; }
+
+@media(max-width:700px) { .account { margin: 12px 0; } .login-card { padding: 24px; } }
+
 @media(max-width:700px) {
     .report-columns { grid-template-columns: 1fr; }
     .detail-content dl { grid-template-columns: 1fr; gap: 3px; }

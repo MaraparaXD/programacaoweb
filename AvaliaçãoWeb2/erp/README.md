@@ -1,117 +1,84 @@
 # Mini ERP Comercial
 
-Projeto acadêmico da segunda avaliação em grupo de Programação Web, inspirado em rotinas de distribuição do TOTVS WinThor. É uma implementação independente, sem vínculo oficial com a TOTVS e sem uso de código, marca ou ativos proprietários.
+Projeto acadêmico da segunda avaliação em grupo de Programação Web, inspirado em rotinas comerciais do TOTVS WinThor. É uma implementação independente, sem vínculo oficial com a TOTVS e sem uso de código ou ativos proprietários.
 
 ## Integrantes
 
 - Tiago Marapara Leão — matrícula 2024013680
 - Sander Alex de Amorim Feitosa — matrícula 2024004804
 
-## Objetivo e arquitetura
+## Arquitetura
 
-O sistema integra cadastros comerciais, pedidos, estoque, recebimentos, expedição e faturamento em uma aplicação local. A interface HTML/CSS/JavaScript usa Fetch API para chamar uma API REST própria, servida por HTTP com módulos nativos do Node.js. O SQLite guarda os dados em arquivo local e oferece chaves estrangeiras e transações sem exigir um servidor de banco separado. Valores monetários são armazenados como centavos inteiros.
+Aplicação monolítica em Node.js, API REST própria, HTML/CSS/JavaScript puro e Fetch API. Usa `node:http`, `node:crypto`, `node:sqlite` e SQLite em arquivo, sem frameworks ou dependências de produção. Valores monetários ficam em centavos inteiros. `acesso.js` classifica rotas e centraliza a checagem de permissões antes dos handlers comerciais.
 
-Tecnologias: Node.js 22.13 ou superior, `node:http`, `node:sqlite`, SQLite, HTML5, CSS3, JavaScript puro e Fetch API. Não há frameworks ou dependências de produção.
+O banco original e as tabelas comerciais sao preservados. As migracoes versionadas chegam a versao 4 e adicionam identidade, perfis, permissoes, escopos de filial, sessoes e auditoria sem apagar dados existentes. O banco local padrao e banco/erp.sqlite; em producao, configure ERP_BANCO fora da pasta do codigo.
 
-As rotas passam por uma classificação central em `acesso.js`, que identifica módulo e operação e oferece um ponto de extensão para um verificador futuro. Nesta entrega o verificador permanece permissivo: não há autenticação nem autorização ativa.
+## Execução local
 
-## Banco e dados de demonstração
+Requisitos: Node.js 22.13 ou superior. Não é necessário `npm install`.
 
-As tabelas originais `categorias`, `produtos` e `movimentacoes` são mantidas e atualizadas por migração versionada (`PRAGMA user_version`). O script não remove registros existentes. As tabelas comerciais incluem `fornecedores`, `clientes`, `vendedores`, `filiais`, `planos_pagamento`, `pedidos`, `pedido_itens`, `recebimentos`, `recebimento_itens`, `cargas`, `carga_pedidos` e `faturamentos`, com chaves estrangeiras, restrições e índices.
+1. Copie `.env.example` para `.env`.
+2. Defina localmente `ADMIN_PASSWORD` com uma senha própria de pelo menos 12 caracteres. O `.env` é ignorado pelo Git.
+3. Execute `npm run banco` para criar ou migrar o SQLite. A conta inicial será `adm`; a variável `ADMIN_PASSWORD` só é usada se nenhuma conta existir.
+4. Execute `npm start` e abra <http://127.0.0.1:3001>.
+5. Execute `npm test` para rodar a suíte automatizada em bancos temporários.
 
-O primeiro banco recebe mais de dez produtos, cadastros e operações fictícias para demonstração. Repetir a inicialização não duplica os dados. O arquivo `banco/erp.sqlite` é local e ignorado pelo Git; os scripts SQL são a fonte reproduzível.
+Não reutilize a senha de produção em avaliações locais. Para recuperar uma conta local, execute `npm run admin:recuperar -- recuperar-senha adm` em um terminal interativo. A senha nova é lida sem eco, atualizada com scrypt e invalida sessões anteriores.
 
-## Instalação e execução
+## Modelo IAM/RBAC
 
-1. Instale Node.js 22.13 ou superior.
-2. No terminal, entre nesta pasta (`AvaliaçãoWeb2/erp`).
-3. Inicialize ou atualize o banco: `npm run banco`.
-4. Inicie o servidor: `npm start`.
-5. Abra <http://127.0.0.1:3000>.
-6. Rode os testes em outro terminal: `npm test`.
+O login não possui cadastro público. Senhas são derivadas com scrypt e salt aleatório; sessões aleatórias e tokens CSRF são armazenados no banco somente como hashes. O navegador usa cookie HttpOnly para sessão, SameSite Strict e Secure em produção. Há expiração absoluta e por inatividade, rotação no login, limitação de tentativas e invalidação no logout ou na desativação.
 
-Não é necessário `npm install`: o projeto usa módulos nativos. Para preservar os registros, não apague o arquivo SQLite. Os testes usam banco temporário.
+Os perfis iniciais são Administrador, Gerente, Vendedor, Estoquista, Faturista, Logística e Consulta. As concessões iniciais seguem menor privilégio e são inseridas sem sobrescrever personalizações. Uma negação individual prevalece sobre o perfil. A interface administrativa oferece usuários, status, redefinição de senha temporária, perfis, clonagem independente, matriz de permissões, filiais e auditoria. A última conta do perfil Administrador e as permissões desse perfil são protegidas.
 
-## Rotinas disponíveis
+Rotinas cadastradas representam apenas módulos existentes: 202 fornecedores, 203 produtos, 302 clientes, 316 pedidos, 336 alteração de pedidos, 523 planos, 528 usuários, 529 catálogo, 530 permissões, 901 cargas, 1122 ajustes, 1301 recebimentos, 1402 faturamento de carga, 1406 faturamento por pedido, 131 escopo de dados e 700 relatórios.
 
-| Rotina | Módulo | Implementação |
+Escopos de filial são aplicados às consultas, detalhes, criação e alteração de pedidos. Usuários sem filial atribuída não consultam pedidos; o administrador sem atribuição explícita tem escopo geral. Consulta de custo e valores financeiros exige permissão separada. Os endpoints também verificam autorização no servidor; ocultar menus não é considerado controle de segurança.
+
+## Rotinas comerciais
+
+| Rotina | Módulo | Funcionalidade |
 |---|---|---|
-| 1122 | Ajuste de entrada/saída de estoque | Justificativa obrigatória; respeita reservas |
-| 202 | Fornecedores | CRUD e detalhes na interface; dependências bloqueiam exclusão |
-| 203 | Produtos | CRUD e detalhes na interface; estoque muda por movimentação |
-| 302 | Clientes | CRUD, detalhes e inativação na interface; histórico bloqueia exclusão |
-| 316 | Digitação de pedido | Múltiplos itens, rascunho e cálculo no servidor |
-| 336 | Alteração/liberação de pedido | Consulta filtrada, detalhes, edição de rascunho/pendente e transições validadas |
-| 523 | Planos de pagamento | CRUD, detalhes e valores iniciais na interface |
-| 901 | Montagem de carga | Pedidos liberados, separação, conferência e faturamento da carga |
-| 1301 | Recebimento | Confirmação transacional com entrada de estoque |
-| 1402 | Faturamento de carga | Disponível após conferência |
-| 1406 | Faturamento por pedido | Disponível para pedido liberado sem carga ativa |
+| 1122 | Ajuste de estoque | Entrada/saída justificada, sem consumir saldo reservado |
+| 202 | Fornecedores | CRUD e detalhes; dependências bloqueiam exclusão |
+| 203 | Produtos | CRUD e detalhes; saldo muda por movimentação |
+| 302 | Clientes | CRUD, detalhes e inativação; histórico bloqueia exclusão |
+| 316 | Digitação de pedido | Múltiplos itens e cálculo de preços no servidor |
+| 336 | Alteração de pedido | Edição de rascunhos/pendentes, reservas e transições validadas |
+| 523 | Planos de pagamento | CRUD, detalhes e dependências |
+| 901 | Montagem de carga | Separação, conferência, cancelamento e faturamento |
+| 1301 | Recebimento | Confirmação transacional e entrada de estoque |
+| 1402 | Faturamento de carga | Fatura carga conferida |
+| 1406 | Faturamento por pedido | Fatura pedido liberado sem carga ativa |
 
-### Regras principais
+Rascunhos não reservam estoque; confirmação reserva; cancelamento libera; faturamento baixa o estoque físico e a reserva na mesma transação. Os descontos são percentuais inteiros limitados a 50% por item. O comprovante é acadêmico, sem valor fiscal ou integração SEFAZ.
 
-- Estoque disponível é o estoque físico menos as reservas. Rascunhos não reservam; pedidos confirmados reservam; cancelamento libera; faturamento baixa físico e reserva na mesma transação.
-- O servidor calcula os preços e totais do pedido a partir do preço cadastrado. Descontos são percentuais inteiros limitados a 50% por item.
-- Saídas avulsas e ajustes não consomem quantidade reservada. Erros em recebimento, carga ou faturamento provocam rollback.
-- Um pedido não pode estar em duas cargas ativas nem ser faturado duas vezes. Recebimentos confirmados não podem ser confirmados novamente.
-- O comprovante de faturamento é interno e acadêmico, sem valor fiscal. Não há emissão de NF-e, integração SEFAZ, tributos complexos, transportadoras ou pagamento real.
+## API
 
-## API REST
+Todas as rotas comerciais sob `/api` exigem sessão. Escritas também exigem `X-CSRF-Token` correspondente ao cookie de CSRF.
 
-| Método e rota | Uso |
-|---|---|
-| `GET/POST /api/produtos` | Lista e cadastra produtos; aceita `nome`, `busca`, filtros, paginação e ordenação |
-| `GET/PUT/DELETE /api/produtos/:id` | Consulta detalhes, altera cadastro ou exclui produto sem histórico |
-| `GET /api/categorias` | Lista categorias |
-| `GET/POST /api/clientes` | Lista/cadastra clientes |
-| `GET/PUT/DELETE /api/clientes/:id` | Consulta/altera/exclui cliente sem pedidos |
-| `PATCH /api/clientes/:id/status` | Ativa ou inativa cliente |
-| `GET/POST /api/fornecedores` | Lista/cadastra fornecedores |
-| `GET/PUT/DELETE /api/fornecedores/:id` | Consulta/altera/exclui fornecedor sem vínculos |
-| `GET/POST /api/planos-pagamento` | Lista/cadastra condições de pagamento |
-| `GET/PUT/DELETE /api/planos-pagamento/:id` | Consulta/altera/exclui condição sem vínculos |
-| `GET /api/vendedores`, `GET /api/filiais` | Lista cadastros auxiliares |
-| `GET/POST /api/pedidos` | Consulta com filtros ou cria pedido |
-| `GET/PUT /api/pedidos/:id` | Consulta detalhes ou altera pedido elegível |
-| `POST /api/pedidos/:id/confirmar`, `/liberar`, `/cancelar`, `/faturar` | Transições do pedido e faturamento individual |
-| `GET/POST /api/recebimentos` | Consulta ou registra recebimento |
-| `GET /api/recebimentos/:id` | Consulta cabeçalho, fornecedor e itens recebidos |
-| `POST /api/recebimentos/:id/confirmar` | Confirma recebimento uma única vez |
-| `GET/POST /api/cargas` | Consulta ou cria carga |
-| `GET /api/cargas/:id` | Detalha carga e produtos consolidados |
-| `POST /api/cargas/:id/separar`, `/conferir`, `/cancelar`, `/faturar` | Atualiza a carga ou fatura pedidos conferidos |
-| `GET /api/faturamentos` | Lista comprovantes internos |
-| `GET /api/faturamentos/:id` | Consulta comprovante e itens do pedido faturado |
-| `GET /api/movimentacoes`, `POST /api/movimentacoes` | Histórico, entrada ou venda avulsa |
-| `POST /api/estoque/ajustes` | Ajuste de estoque com justificativa |
-| `GET /api/relatorio`, `GET /api/dashboard` | Indicadores e agregações SQL; aceitam período `inicio`/`fim` |
+- Autenticação: `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`, `POST /api/auth/senha`.
+- Administração: `/api/admin/usuarios`, `/api/admin/perfis`, `/api/admin/catalogo`, `/api/admin/permissoes`, `/api/admin/auditoria`.
+- Cadastros e estoque: `/api/produtos`, `/api/clientes`, `/api/fornecedores`, `/api/planos-pagamento`, `/api/movimentacoes`, `/api/estoque/ajustes`.
+- Vendas e logística: `/api/pedidos`, `/api/recebimentos`, `/api/cargas`, `/api/faturamentos`.
+- Relatórios: `GET /api/relatorio` e `GET /api/dashboard`, com filtros de período `inicio` e `fim`.
 
-Listagens aceitam `pagina` e `limite` (até 100) e devolvem `{itens, total}` quando paginadas. Sem paginação, as rotas de produtos, clientes e fornecedores preservam o retorno em lista usado pela interface anterior.
+Listagens compatíveis aceitam `pagina` e `limite` (máximo 100) e retornam `{itens, total}`. Detalhes são consultados pela rota `GET /:id`. A API responde 401 sem sessão, 403 sem permissão, 400 para entrada inválida, 404 para registro fora do escopo ou inexistente e 409 para conflito de regra/dependência.
 
-## Interface
+## Testes e status desta revisão
 
-O menu navega entre painel, relatórios, cadastros, pedidos, recebimentos, cargas, faturamentos, produtos e movimentações. As tabelas comerciais oferecem detalhes por ID, edição e exclusão/inativação quando a regra permite. A rotina 336 permite filtrar, consultar e editar pedidos em rascunho ou pendentes. O recebimento aceita vários itens; cargas expõem separação, conferência, cancelamento e faturamento. A interface tem layout responsivo e feedback sem recarregar a página.
+Executado `npm test`: **21 aprovados, 0 falhos**. A suíte cobre login, senha inválida, CSRF, troca de senha, RBAC, último administrador, escopo por filial, proteção de custos, CRUD comercial, migração, persistência, reservas, recebimentos, cargas e faturamento. Os bancos usados pelos testes são temporários.
 
-## Testes
+Chrome headless unavailable in this environment; visual browser flows were not tested.
 
-`npm test` cria bancos SQLite temporários e cobre CRUD básico de produtos, clientes, fornecedores e planos; validações; persistência; migração de banco legado; recebimento duplicado; reservas e rollback; carga; faturamento, transições e classificação central de operações. A execução validada neste ciclo passou com 16 testes (16 aprovados, 0 falhos). O Chrome headless verificou detalhes e edição de cliente/pedido, recebimento com vários itens e filtros de relatório.
+## Segurança e implantação
+
+Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e rollback](docs/DEPLOY.md). A configuração de produção prevê usuário de sistema dedicado, banco em `/var/lib/minierp`, serviço systemd, Node em `127.0.0.1:3001` e Nginx/Certbot como proxy TLS. O deploy só deve ocorrer depois de verificar os serviços existentes e o acesso SSH.
 
 ## Limitações
 
-Aplicação acadêmica local, sem autenticação/autorização ativa e sem concorrência de múltiplos usuários em escala. O ponto de extensão central para permissões está em `acesso.js`; IAM/RBAC ficam para a especificação e etapa futuras. A interface não oferece controles de página para listagens paginadas, embora a API aceite paginação. Fluxos fiscais, integração externa, separação por coletor, transportadora e contas a receber estão fora do escopo.
+É um ERP acadêmico: não emite documentos fiscais, integra pagamentos, transportadoras ou SEFAZ, e não atribui pedidos a vendedores individuais. O escopo de vendas usa as filiais existentes. A API tem paginação, mas ainda não há controles visuais de página.
 
-A [matriz de conformidade acadêmica](MATRIZ_CONFORMIDADE.md) registra requisitos, evidências e validações executadas.
+## Uso de IA
 
-## Referências consultadas
-
-- [TOTVS Central — rotina 316 e tipos de pedido](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56846594007571-WINT-Quais-os-tipos-de-venda-realizados-na-rotina-316)
-- [TOTVS Central — entrada manual de mercadoria na rotina 1301](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56864257677075-WINT-Como-realizar-a-entrada-de-mercadoria-manual-na-rotina-1301)
-- [TOTVS Central — montagem de carga na rotina 901](https://centraldeatendimento.totvs.com/hc/pt-br/articles/360026348172-WINT-Como-montar-um-carregamento-na-rotina-901)
-- [TOTVS Central — faturamento na rotina 1402](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56846694063123-WINT-Como-gerar-faturamento-na-rotina-1402)
-- [TOTVS Central — faturamento por pedido na rotina 1406](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56863851294227-WINT-Como-gerar-um-faturamento-por-pedido-atrav%C3%A9s-da-rotina-1406)
-- [Node.js HTTP](https://nodejs.org/api/http.html), [Node.js SQLite](https://nodejs.org/api/sqlite.html) e [Node.js Test Runner](https://nodejs.org/api/test.html)
-- [SQLite SQL](https://www.sqlite.org/lang.html) e [MDN Fetch API](https://developer.mozilla.org/pt-BR/docs/Web/API/Fetch_API)
-
-## Declaração de uso de ferramentas de IA
-
-Este ciclo foi implementado com apoio do ChatGPT/Codex para leitura do repositório, implementação, revisão, documentação e testes. A versão anterior do README registra o uso de Claude como apoio na revisão da segunda etapa. Não há evidência neste ciclo de uso do Google Antigravity/Gemini; essa participação deve ser preenchida pelo grupo somente se de fato ocorreu, indicando a etapa correspondente. O grupo deve revisar e compreender o código antes da entrega acadêmica.
+Este ciclo teve apoio de ChatGPT/Codex para leitura, implementação, revisão, documentação e testes. A etapa anterior do README registra Claude como apoio de revisão. Não há evidência nesta etapa sobre uso de Gemini/Antigravity; o grupo deve preencher essa declaração somente se ocorreu. Os integrantes devem revisar e compreender o código antes da entrega.

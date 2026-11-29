@@ -1,18 +1,147 @@
 // Atalhos para elementos e formatação de valores 
 const $ = id => document.getElementById(id);
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+let tokenCsrf = '';
+let usuarioLogado = null;
+let interfaceIniciada = false;
+
+function possuiPermissao(codigo, acao = 'consultar') {
+    return Boolean(usuarioLogado?.permissoes?.some(item => item.rotina === codigo && item.acao === acao));
+}
 
 // Envia requisições à API e transforma erros HTTP em mensagens legíveis
 async function api(rota, metodo = 'GET', dados) {
-    const opcoes = { method: metodo };
+    const opcoes = { method: metodo, credentials: 'same-origin' };
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(metodo) && tokenCsrf) opcoes.headers = { 'X-CSRF-Token': tokenCsrf };
     if (dados !== undefined) {
-        opcoes.headers = { 'Content-Type': 'application/json' };
+        opcoes.headers = { ...opcoes.headers, 'Content-Type': 'application/json' };
         opcoes.body = JSON.stringify(dados);
     }
     const resposta = await fetch('/api' + rota, opcoes);
     const resultado = await resposta.json();
+    if (resposta.status === 401) { document.body.classList.remove('authenticated'); usuarioLogado = null; }
     if (!resposta.ok) throw new Error(resultado.erro || 'Erro na operação.');
     return resultado;
+}
+
+async function entrarNaAplicacao(dados) {
+    usuarioLogado = dados.usuario && typeof dados.usuario === 'object' ? dados.usuario : dados;
+    tokenCsrf = dados.csrf || '';
+    document.body.classList.add('authenticated');
+    $('identidade-usuario').textContent = `${usuarioLogado.nome} · ${usuarioLogado.perfil}`;
+    const rotasVisuais = { '#clientes': [302], '#fornecedores': [202], '#planos': [523], '#pedidos': [316, 336], '#recebimentos': [1301], '#cargas': [901], '#faturamentos': [1402, 1406], '#produtos': [203], '#movimentacoes': [1122], '#relatorios': [700] };
+    for (const [link, codigos] of Object.entries(rotasVisuais)) {
+        const visivel = codigos.some(codigo => possuiPermissao(codigo));
+        document.querySelector(`[href="${link}"]`).hidden = !visivel;
+        const secao = document.querySelector(link);
+        if (secao) secao.hidden = !visivel;
+    }
+    $('administracao').hidden = !possuiPermissao(528, 'gerenciar');
+    document.querySelector('[href="#administracao"]').hidden = !possuiPermissao(528, 'gerenciar');
+    for (const [formulario, rotina] of [['form-cliente', 302], ['form-fornecedor', 202], ['form-plano', 523], ['form-pedido', 316], ['form-recebimento', 1301], ['form-carga', 901], ['form-produto', 203], ['form-movimento', 1122], ['form-ajuste', 1122]]) {
+        const form = $(formulario);
+        if (form) form.hidden = !possuiPermissao(rotina, 'criar');
+    }
+    $('troca-senha').close?.();
+    if (usuarioLogado.troca_senha) $('troca-senha').showModal();
+    if (!interfaceIniciada) {
+        interfaceIniciada = true;
+        await iniciar();
+    } else {
+        await atualizarTudo();
+    }
+}
+
+async function validarSessao() {
+    try {
+        const resposta = await fetch('/api/auth/session', { credentials: 'same-origin' });
+        const estado = await resposta.json();
+        if (estado.autenticado) {
+            tokenCsrf = estado.csrf;
+            await entrarNaAplicacao({ ...estado, usuario: estado.usuario });
+        }
+    } catch { /* O formulário de login continua disponível durante indisponibilidade da API. */ }
+}
+
+async function carregarAdministracao() {
+    if (!$('administracao') || $('administracao').hidden) return;
+    const filtrosAuditoria = new URLSearchParams(new FormData($('filtros-auditoria')));
+    for (const [chave, valor] of [...filtrosAuditoria]) if (!valor) filtrosAuditoria.delete(chave);
+    const [usuarios, perfis, rotinas, auditoria, filiais] = await Promise.all([
+        api('/admin/usuarios'), api('/admin/perfis'), api('/admin/catalogo'), api('/admin/auditoria' + (filtrosAuditoria.size ? '?' + filtrosAuditoria : '')), api('/filiais')
+    ]);
+    const listaUsuarios = $('lista-usuarios-admin'); listaUsuarios.replaceChildren();
+    for (const usuario of usuarios) {
+        const linha = listaUsuarios.insertRow();
+        for (const valor of [usuario.nome, usuario.usuario, usuario.perfil, usuario.ativo ? 'Ativo' : 'Inativo', usuario.ultimo_acesso || '—']) celula(linha, valor);
+        const acoes = linha.insertCell();
+        const redefinir = document.createElement('button'); redefinir.textContent = 'Redefinir senha'; redefinir.className = 'secondary';
+        redefinir.addEventListener('click', async () => { const r = await api(`/admin/usuarios/${usuario.id}/senha`, 'POST', {}); alert(`Senha temporária (será exigida troca no próximo acesso): ${r.senha_temporaria}`); });
+        const editarUsuario = document.createElement('button'); editarUsuario.textContent = 'Editar'; editarUsuario.className = 'secondary';
+        editarUsuario.addEventListener('click', async () => {
+            const nome = prompt('Nome completo:', usuario.nome); if (nome === null) return;
+            const perfilTexto = perfis.filter(item => item.ativo).map(item => `${item.id}: ${item.nome}`).join('\n');
+            const perfilId = prompt(`ID do perfil:\n${perfilTexto}`, String(usuario.perfil_id)); if (perfilId === null) return;
+            await api(`/admin/usuarios/${usuario.id}`, 'PUT', { ...usuario, nome, perfil_id: Number(perfilId) }); await carregarAdministracao();
+        });
+        const revogar = document.createElement('button'); revogar.textContent = 'Revogar sessões'; revogar.className = 'secondary';
+        revogar.addEventListener('click', async () => { await api(`/admin/usuarios/${usuario.id}/sessoes`, 'DELETE'); mensagem('Sessões revogadas.'); });
+        const alternar = document.createElement('button'); alternar.textContent = usuario.ativo ? 'Desativar' : 'Ativar'; alternar.className = 'secondary';
+        alternar.addEventListener('click', async () => { await api(`/admin/usuarios/${usuario.id}`, 'PUT', { ...usuario, ativo: !usuario.ativo }); await carregarAdministracao(); });
+        const escopo = document.createElement('button'); escopo.textContent = 'Filiais'; escopo.className = 'secondary';
+        escopo.addEventListener('click', async () => {
+            const atual = await api(`/admin/usuarios/${usuario.id}/filiais`);
+            const nomes = atual.filiais.map(f => `${f.id} ${f.nome}`).join(', ');
+            const entrada = prompt(`IDs de filiais permitidas, separados por vírgula. Disponíveis: ${nomes}`, atual.ids.join(','));
+            if (entrada !== null) { const ids = entrada.trim() ? entrada.split(',').map(item => Number(item.trim())) : []; await api(`/admin/usuarios/${usuario.id}/filiais`, 'PUT', { filiais: ids }); }
+        });
+        acoes.append(editarUsuario, redefinir, alternar, escopo, revogar);
+    }
+    const listaPerfis = $('lista-perfis-admin'); listaPerfis.replaceChildren();
+    for (const perfil of perfis) {
+        const linha = listaPerfis.insertRow();
+        for (const valor of [perfil.nome, perfil.usuarios, perfil.ativo ? 'Ativo' : 'Inativo']) celula(linha, valor);
+        const acoes = linha.insertCell();
+        const clonar = document.createElement('button'); clonar.textContent = 'Clonar'; clonar.className = 'secondary';
+        clonar.addEventListener('click', async () => { const nome = prompt('Nome do novo perfil:'); if (nome) { await api(`/admin/perfis/${perfil.id}/clonar`, 'POST', { nome }); await carregarAdministracao(); } });
+        const alternar = document.createElement('button'); alternar.textContent = perfil.ativo ? 'Desativar' : 'Ativar'; alternar.className = 'secondary';
+        alternar.disabled = perfil.codigo === 'administrador';
+        alternar.addEventListener('click', async () => { await api(`/admin/perfis/${perfil.id}`, 'PUT', { ...perfil, ativo: !perfil.ativo }); await carregarAdministracao(); });
+        const editarPerfil = document.createElement('button'); editarPerfil.textContent = 'Editar'; editarPerfil.className = 'secondary';
+        editarPerfil.addEventListener('click', async () => { const nome = prompt('Nome do perfil:', perfil.nome); if (nome !== null) { const descricao = prompt('Descrição:', perfil.descricao); if (descricao !== null) { await api(`/admin/perfis/${perfil.id}`, 'PUT', { ...perfil, nome, descricao }); await carregarAdministracao(); } } });
+        const excluirPerfil = document.createElement('button'); excluirPerfil.textContent = 'Excluir'; excluirPerfil.className = 'danger'; excluirPerfil.disabled = Boolean(perfil.sistema) || Number(perfil.usuarios) > 0;
+        excluirPerfil.addEventListener('click', async () => { if (confirm(`Excluir o perfil ${perfil.nome}?`)) { await api(`/admin/perfis/${perfil.id}`, 'DELETE', {}); await carregarAdministracao(); } });
+        acoes.append(clonar, editarPerfil, alternar, excluirPerfil);
+    }
+    for (const seletor of [$('perfil-novo-usuario'), $('perfil-matriz')]) {
+        const valorAtual = seletor.value; seletor.replaceChildren();
+        for (const perfil of perfis.filter(item => item.ativo)) { const opcao = new Option(perfil.nome, perfil.id); seletor.add(opcao); }
+        if ([...seletor.options].some(o => o.value === valorAtual)) seletor.value = valorAtual;
+    }
+    const usuarioMatriz = $('usuario-matriz'); const usuarioSelecionado = usuarioMatriz.value; usuarioMatriz.replaceChildren();
+    for (const usuario of usuarios) usuarioMatriz.add(new Option(`${usuario.nome} · ${usuario.usuario}`, usuario.id));
+    if ([...usuarioMatriz.options].some(opcao => opcao.value === usuarioSelecionado)) usuarioMatriz.value = usuarioSelecionado;
+    const seletorFiliais = $('filiais-novo-usuario'); seletorFiliais.replaceChildren();
+    for (const filial of filiais) seletorFiliais.add(new Option(`${filial.nome} · ${filial.cidade || filial.uf || ''}`, filial.id));
+    const listaRotinas = $('lista-rotinas-admin'); listaRotinas.replaceChildren();
+    for (const rotina of rotinas) { const linha = listaRotinas.insertRow(); for (const valor of [rotina.codigo, rotina.nome, rotina.modulo, rotina.permissoes || '']) celula(linha, valor); }
+    const listaAuditoria = $('lista-auditoria'); listaAuditoria.replaceChildren();
+    for (const item of auditoria) { const linha = listaAuditoria.insertRow(); for (const valor of [item.criado_em, item.usuario || 'Sistema', item.operacao, `${item.entidade} ${item.entidade_id || ''}`, item.resultado]) celula(linha, valor); }
+    await carregarMatriz();
+}
+
+async function carregarMatriz() {
+    const alvo = $('tipo-matriz').value;
+    const seletor = alvo === 'perfil' ? $('perfil-matriz') : $('usuario-matriz');
+    if (!seletor.value) return;
+    const matriz = await api(alvo === 'perfil' ? `/admin/perfis/${seletor.value}/permissoes` : `/admin/usuarios/${seletor.value}/permissoes`);
+    const grade = $('matriz-permissoes'); grade.replaceChildren();
+    for (const item of matriz) {
+        const rotulo = document.createElement('label'); rotulo.className = 'permission-item';
+        const caixa = document.createElement('input'); caixa.type = 'checkbox'; caixa.dataset.permissao = item.permissao_id; caixa.checked = Boolean(item.permitido);
+        caixa.disabled = alvo === 'perfil' && Number($('perfil-matriz').value) === 1;
+        rotulo.append(caixa, document.createTextNode(`${item.codigo} · ${item.rotina}: ${item.acao}`)); grade.append(rotulo);
+    }
 }
 
 // Exibe feedback de sucesso ou de erro na página
@@ -63,6 +192,7 @@ async function carregarProdutos(busca = '') {
             botao.dataset.id = produto.id;
             botao.dataset.acao = nome.toLowerCase();
             botao.className = nome === 'Excluir' ? 'danger' : 'secondary';
+            botao.hidden = nome === 'Detalhes' ? !possuiPermissao(203) : nome === 'Editar' ? !possuiPermissao(203, 'editar') : !possuiPermissao(203, 'excluir');
             acoes.append(botao);
         }
     }
@@ -80,7 +210,7 @@ async function carregarSeletores() {
     preencherSelect('categoria', await api('/categorias'));
     preencherSelect('mov-produto', await api('/produtos'));
     preencherSelect('ajuste-produto', await api('/produtos'));
-    const fornecedores = await api('/fornecedores');
+    const fornecedores = possuiPermissao(202) ? await api('/fornecedores') : [];
     const selectFornecedor = $('produto-fornecedor');
     selectFornecedor.replaceChildren(new Option('Sem fornecedor', ''));
     for (const fornecedor of fornecedores.filter(item => item.ativo)) selectFornecedor.add(new Option(fornecedor.nome_fantasia || fornecedor.razao_social, fornecedor.id));
@@ -91,25 +221,26 @@ async function carregarResumo() {
     const filtro = new URLSearchParams(new FormData($('filtros-relatorio')));
     for (const [chave, valor] of [...filtro]) if (!valor) filtro.delete(chave);
     const resumo = await api('/relatorio' + (filtro.size ? '?' + filtro.toString() : ''));
+    const financeiro = possuiPermissao(700, 'consultar_financeiro');
     $('total-produtos').textContent = resumo.produtos;
     $('total-unidades').textContent = resumo.unidades;
     $('total-baixo').textContent = resumo.estoque_baixo;
-    $('total-vendas').textContent = moeda.format(resumo.faturamento_centavos / 100);
+    $('total-vendas').textContent = financeiro ? moeda.format(resumo.faturamento_centavos / 100) : 'Restrito';
     $('total-clientes').textContent = resumo.clientes;
     $('total-fornecedores').textContent = resumo.fornecedores;
     $('total-pendentes').textContent = resumo.pedidos_pendentes;
     $('total-liberados').textContent = resumo.pedidos_liberados;
     $('total-faturados').textContent = resumo.pedidos_faturados;
-    $('valor-estoque').textContent = moeda.format(resumo.estoque_valor_centavos / 100);
+    $('valor-estoque').textContent = financeiro ? moeda.format(resumo.estoque_valor_centavos / 100) : 'Restrito';
     const categorias = $('vendas-categoria'); categorias.replaceChildren();
     if (!resumo.vendas_categoria.length) tabelaVazia(categorias, 2, 'Sem vendas faturadas no período.');
     for (const categoria of resumo.vendas_categoria) {
-        const l = categorias.insertRow(); celula(l, categoria.categoria); celula(l, moeda.format(categoria.valor_centavos / 100));
+        const l = categorias.insertRow(); celula(l, categoria.categoria); celula(l, financeiro ? moeda.format(categoria.valor_centavos / 100) : 'Restrito');
     }
     const maisVendidos = $('mais-vendidos'); maisVendidos.replaceChildren();
     if (!resumo.mais_vendidos.length) tabelaVazia(maisVendidos, 3, 'Sem produtos faturados no período.');
     for (const produto of resumo.mais_vendidos) {
-        const l = maisVendidos.insertRow(); celula(l, produto.nome); celula(l, produto.quantidade); celula(l, moeda.format(produto.valor_centavos / 100));
+        const l = maisVendidos.insertRow(); celula(l, produto.nome); celula(l, produto.quantidade); celula(l, financeiro ? moeda.format(produto.valor_centavos / 100) : 'Restrito');
     }
 }
 
@@ -132,7 +263,13 @@ async function carregarMovimentos() {
 
 // Recarrega os dados após operações, sem atualização manual
 async function atualizarTudo() {
-    await Promise.all([carregarProdutos($('busca').value), carregarResumo(), carregarSeletores(), carregarMovimentos(), carregarRotinas()]);
+    const tarefas = [];
+    if (possuiPermissao(203)) { tarefas.push(carregarProdutos($('busca').value), carregarSeletores()); }
+    if (possuiPermissao(700)) tarefas.push(carregarResumo());
+    if (possuiPermissao(1122)) tarefas.push(carregarMovimentos());
+    tarefas.push(carregarRotinas());
+    await Promise.all(tarefas);
+    await carregarAdministracao();
 }
 
 // Preenche os cadastros e listas dos módulos comerciais.
@@ -146,9 +283,13 @@ async function carregarRotinas() {
     }
     for (const [chave, valor] of [...filtros]) if (!valor) filtros.delete(chave);
     const consultaPedidos = filtros.size ? '/pedidos?' + filtros.toString() : '/pedidos';
+    const consultaPedidosPermitida = possuiPermissao(316) || possuiPermissao(336);
     const [clientes, fornecedores, planos, vendedores, filiais, pedidos, pedidosParaCarga, recebimentos, cargas, faturamentos, produtos] = await Promise.all([
-        api('/clientes'), api('/fornecedores'), api('/planos-pagamento'), api('/vendedores'), api('/filiais'),
-        api(consultaPedidos), api('/pedidos?sem_carga=1&status=liberado'), api('/recebimentos'), api('/cargas'), api('/faturamentos'), api('/produtos')
+        possuiPermissao(302) ? api('/clientes') : [], possuiPermissao(202) ? api('/fornecedores') : [],
+        possuiPermissao(523) ? api('/planos-pagamento') : [], possuiPermissao(302) ? api('/vendedores') : [], possuiPermissao(302) ? api('/filiais') : [],
+        consultaPedidosPermitida ? api(consultaPedidos) : { itens: [] }, possuiPermissao(901) ? api('/pedidos?sem_carga=1&status=liberado') : { itens: [] },
+        possuiPermissao(1301) ? api('/recebimentos') : [], possuiPermissao(901) ? api('/cargas') : [],
+        possuiPermissao(1402) ? api('/faturamentos') : [], possuiPermissao(203) ? api('/produtos') : []
     ]);
     const preencher = (id, registros, rotulo) => {
         const select = $(id);
@@ -197,6 +338,9 @@ async function carregarRotinas() {
                     : [['detalhes', 'Detalhes']];
         for (const [acao, rotulo] of acoes) {
             const b = document.createElement('button'); b.type = 'button'; b.className = acao === 'cancelar' ? 'danger' : 'secondary';
+            const codigo = acao === 'faturar' ? 1406 : 336;
+            const permissao = acao === 'detalhes' ? 'consultar' : acao === 'editar' ? 'editar' : acao;
+            b.hidden = !possuiPermissao(codigo, permissao);
             b.textContent = rotulo; b.dataset.pedidoId = p.id; b.dataset.acaoPedido = acao; td.append(b);
         }
     }
@@ -205,24 +349,25 @@ async function carregarRotinas() {
     for (const r of recebimentos) {
         const l = corpoRecebimentos.insertRow(); celula(l, '#' + r.id); celula(l, r.fornecedor); celula(l, r.documento);
         celula(l, r.data_recebimento); celula(l, r.status); celula(l, moeda.format(r.total_centavos / 100));
-        botaoAcao(l.insertCell(), 'Detalhes', 'detalheRecebimento', r.id);
+        const detalheRecebimento = botaoAcao(l.insertCell(), 'Detalhes', 'detalheRecebimento', r.id); detalheRecebimento.hidden = !possuiPermissao(1301);
     }
     if (!recebimentos.length) tabelaVazia(corpoRecebimentos, 7, 'Nenhum recebimento registrado.');
     const corpoCargas = $('lista-cargas'); corpoCargas.replaceChildren();
     for (const c of cargas) {
         const l = corpoCargas.insertRow(); celula(l, '#' + c.id); celula(l, c.motorista); celula(l, c.destino); celula(l, c.data_prevista); celula(l, c.status); celula(l, c.pedidos.length);
         const td = l.insertCell(); td.className = 'actions';
-        botaoAcao(td, 'Detalhes', 'detalheCarga', c.id);
+        const detalheCarga = botaoAcao(td, 'Detalhes', 'detalheCarga', c.id); detalheCarga.hidden = !possuiPermissao(901);
         const acao = c.status === 'aberta' ? 'separar' : c.status === 'em_separacao' ? 'conferir' : c.status === 'conferida' ? 'faturar' : null;
         if (acao) { const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = ({ separar: 'Iniciar separação', conferir: 'Conferir', faturar: 'Faturar carga' })[acao]; b.dataset.cargaId = c.id; b.dataset.acaoCarga = acao; td.append(b); }
-        if (['aberta', 'em_separacao'].includes(c.status)) botaoAcao(td, 'Cancelar carga', 'cancelarCarga', c.id).className = 'danger';
+        if (['aberta', 'em_separacao'].includes(c.status)) { const cancelar = botaoAcao(td, 'Cancelar carga', 'cancelarCarga', c.id); cancelar.className = 'danger'; cancelar.hidden = !possuiPermissao(901, 'cancelar'); }
+        for (const botao of td.querySelectorAll('[data-acao-carga]')) botao.hidden = !possuiPermissao(botao.dataset.acaoCarga === 'faturar' ? 1402 : 901, botao.dataset.acaoCarga);
     }
     if (!cargas.length) tabelaVazia(corpoCargas, 7, 'Nenhuma carga registrada.');
     const corpoFaturamentos = $('lista-faturamentos'); corpoFaturamentos.replaceChildren();
     for (const f of faturamentos) {
         const l = corpoFaturamentos.insertRow(); celula(l, f.comprovante); celula(l, '#' + f.pedido_id); celula(l, f.cliente);
         celula(l, f.data_faturamento); celula(l, moeda.format(f.valor_centavos / 100));
-        botaoAcao(l.insertCell(), 'Detalhes', 'detalheFaturamento', f.id);
+        const detalheFaturamento = botaoAcao(l.insertCell(), 'Detalhes', 'detalheFaturamento', f.id); detalheFaturamento.hidden = !possuiPermissao(1402);
     }
     if (!faturamentos.length) tabelaVazia(corpoFaturamentos, 6, 'Nenhum faturamento registrado.');
 }
@@ -235,11 +380,13 @@ function botaoAcao(celulaAcao, rotulo, propriedade, id) {
 }
 
 function acoesCadastro(celulaAcao, modulo, id, ativo) {
-    botaoAcao(celulaAcao, 'Detalhes', 'detalheModulo', `${modulo}:${id}`);
-    botaoAcao(celulaAcao, 'Editar', 'editarModulo', `${modulo}:${id}`);
-    botaoAcao(celulaAcao, ativo ? 'Inativar' : 'Ativar', 'statusModulo', `${modulo}:${id}:${ativo ? 0 : 1}`);
+    const rotina = { clientes: 302, fornecedores: 202, 'planos-pagamento': 523 }[modulo];
+    const detalhes = botaoAcao(celulaAcao, 'Detalhes', 'detalheModulo', `${modulo}:${id}`); detalhes.hidden = !possuiPermissao(rotina);
+    const editar = botaoAcao(celulaAcao, 'Editar', 'editarModulo', `${modulo}:${id}`); editar.hidden = !possuiPermissao(rotina, 'editar');
+    const status = botaoAcao(celulaAcao, ativo ? 'Inativar' : 'Ativar', 'statusModulo', `${modulo}:${id}:${ativo ? 0 : 1}`); status.hidden = !possuiPermissao(rotina, 'editar');
     const excluir = botaoAcao(celulaAcao, 'Excluir', 'excluirModulo', `${modulo}:${id}`);
     excluir.className = 'danger';
+    excluir.hidden = !possuiPermissao(rotina, 'excluir');
 }
 
 // Cria uma linha de item no pedido com produto, saldo, quantidade e desconto.
@@ -662,6 +809,39 @@ async function iniciar() {
         catch (erro) { mensagem(erro.message, true); }
     });
     $('fechar-detalhes').addEventListener('click', () => $('detalhes-registro').close());
+    $('sair').addEventListener('click', async () => { try { await api('/auth/logout', 'POST', {}); } finally { location.reload(); } });
+    $('perfil-matriz').addEventListener('change', () => carregarMatriz().catch(erro => mensagem(erro.message, true)));
+    $('usuario-matriz').addEventListener('change', () => carregarMatriz().catch(erro => mensagem(erro.message, true)));
+    $('tipo-matriz').addEventListener('change', () => {
+        const perfil = $('tipo-matriz').value === 'perfil';
+        $('perfil-matriz').hidden = !perfil; $('usuario-matriz').hidden = perfil;
+        carregarMatriz().catch(erro => mensagem(erro.message, true));
+    });
+    $('salvar-matriz').addEventListener('click', async () => {
+        try {
+            const permissoes = [...document.querySelectorAll('#matriz-permissoes input[data-permissao]')].map(caixa => ({ permissao_id: Number(caixa.dataset.permissao), permitido: caixa.checked }));
+            const alvo = $('tipo-matriz').value;
+            const id = alvo === 'perfil' ? $('perfil-matriz').value : $('usuario-matriz').value;
+            await api(`/admin/permissoes/${alvo}/${id}`, 'PUT', { permissoes });
+            await carregarAdministracao(); mensagem('Permissões atualizadas.');
+        } catch (erro) { mensagem(erro.message, true); }
+    });
+    $('form-usuario-admin').addEventListener('submit', async evento => {
+        evento.preventDefault();
+        try {
+            const dados = Object.fromEntries(new FormData(evento.currentTarget)); dados.perfil_id = Number(dados.perfil_id);
+            dados.filiais = [...$('filiais-novo-usuario').selectedOptions].map(item => Number(item.value));
+            const criado = await api('/admin/usuarios', 'POST', dados);
+            alert(`Conta criada. Senha temporária (troca obrigatória): ${criado.senha_temporaria}`);
+            evento.currentTarget.reset(); await carregarAdministracao();
+        } catch (erro) { mensagem(erro.message, true); }
+    });
+    $('form-perfil-admin').addEventListener('submit', async evento => {
+        evento.preventDefault();
+        try { await api('/admin/perfis', 'POST', Object.fromEntries(new FormData(evento.currentTarget))); evento.currentTarget.reset(); await carregarAdministracao(); }
+        catch (erro) { mensagem(erro.message, true); }
+    });
+    $('filtros-auditoria').addEventListener('submit', async evento => { evento.preventDefault(); await carregarAdministracao(); });
     document.addEventListener('click', tratarAcaoTabela);
     limparFormulario($('form-cliente'), 'salvar-cliente', 'Cadastrar cliente');
     limparFormulario($('form-fornecedor'), 'salvar-fornecedor', 'Cadastrar fornecedor');
@@ -701,4 +881,31 @@ async function iniciar() {
     }
 }
 
-iniciar();
+document.addEventListener('DOMContentLoaded', () => {
+    $('mostrar-senha').addEventListener('click', () => {
+        const campo = $('form-login').elements.senha;
+        campo.type = campo.type === 'password' ? 'text' : 'password';
+        $('mostrar-senha').textContent = campo.type === 'password' ? 'Mostrar' : 'Ocultar';
+    });
+    $('form-login').addEventListener('submit', async evento => {
+        evento.preventDefault();
+        const botao = $('entrar'); botao.disabled = true; botao.textContent = 'Entrando…'; $('erro-login').hidden = true;
+        try {
+            const dados = Object.fromEntries(new FormData(evento.currentTarget));
+            const resposta = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
+            const resultado = await resposta.json();
+            if (!resposta.ok) throw new Error(resultado.erro || 'Não foi possível entrar.');
+            evento.currentTarget.reset(); await entrarNaAplicacao({ autenticado: true, ...resultado });
+        } catch (erro) { $('erro-login').textContent = erro.message; $('erro-login').hidden = false; }
+        finally { botao.disabled = false; botao.textContent = 'Entrar'; }
+    });
+    $('form-troca-senha').addEventListener('submit', async evento => {
+        evento.preventDefault();
+        try {
+            const dados = Object.fromEntries(new FormData(evento.currentTarget));
+            await api('/auth/senha', 'POST', dados);
+            $('troca-senha').close(); await validarSessao(); mensagem('Senha alterada.');
+        } catch (erro) { mensagem(erro.message, true); }
+    });
+    validarSessao();
+});

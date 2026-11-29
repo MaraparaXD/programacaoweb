@@ -128,8 +128,12 @@ function cargaAtiva(pedidoId) {
 }
 
 // Pedido completo: cabeçalho, itens com saldo atual, carga e faturamento.
-function obter(id) {
+function obter(id, filiaisPermitidas = null) {
     pedidoBase(id);
+    if (filiaisPermitidas !== null) {
+        const vinculo = db.prepare('SELECT filial_id FROM pedidos WHERE id=?').get(id);
+        if (!filiaisPermitidas.includes(vinculo.filial_id)) falhar('Pedido não encontrado.', 404);
+    }
     const pedido = db.prepare(`SELECT p.*, c.nome AS cliente, c.documento AS cliente_documento,
         f.nome AS filial, v.nome AS vendedor, pl.descricao AS plano_pagamento, pl.parcelas, pl.prazo_dias
         FROM pedidos p JOIN clientes c ON c.id = p.cliente_id JOIN filiais f ON f.id = p.filial_id
@@ -144,9 +148,13 @@ function obter(id) {
 }
 
 // Lista pedidos com filtros por número, cliente, vendedor, período e status.
-function listar(parametros) {
+function listar(parametros, filiaisPermitidas = null) {
     const condicoes = ['1 = 1'];
     const valores = [];
+    if (filiaisPermitidas !== null) {
+        condicoes.push(filiaisPermitidas.length ? `p.filial_id IN (${filiaisPermitidas.map(() => '?').join(',')})` : '0=1');
+        valores.push(...filiaisPermitidas);
+    }
     const numero = parametros.get('numero');
     if (numero) {
         if (!inteiro(Number(numero), 1)) falhar('Número do pedido inválido.');

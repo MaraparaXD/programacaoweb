@@ -5,8 +5,9 @@
   "description": "ERP acadêmico de estoque e vendas",
   "engines": { "node": ">=22.13.0" },
   "scripts": {
-    "banco": "node banco.js",
-    "start": "node servidor.js",
+    "banco": "node --env-file-if-exists=.env banco.js",
+    "start": "node --env-file-if-exists=.env servidor.js",
+    "admin:recuperar": "node --env-file-if-exists=.env admin.js",
     "test": "node --test"
   }
 }

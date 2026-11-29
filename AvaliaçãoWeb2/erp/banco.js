@@ -34,6 +34,14 @@ function inicializarBanco() {
             }
             db.exec('PRAGMA user_version = 2');
         }
+        if (versao < 3) {
+            db.exec(script('migracao_v3.sql'));
+            db.exec('PRAGMA user_version = 3');
+        }
+        if (versao < 4) {
+            db.exec(script('migracao_v4.sql'));
+            db.exec('PRAGMA user_version = 4');
+        }
         db.exec('COMMIT');
     } catch (erro) {
         db.exec('ROLLBACK');
@@ -42,8 +50,9 @@ function inicializarBanco() {
 }
 
 inicializarBanco();
+module.exports = db;
 if (require.main === module) {
+    require('./auth').criarAdministradorInicial();
     console.log('Banco inicializado: ' + caminho);
     db.close();
 }
-module.exports = db;

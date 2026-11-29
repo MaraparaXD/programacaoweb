@@ -74,20 +74,35 @@ function listarRecebimentos(parametros) {
         ORDER BY r.id DESC LIMIT ? OFFSET ?`).all(limite, deslocamento);
 }
 
-function listarCargas(parametros) {
+function listarCargas(parametros, filiaisPermitidas = null) {
     const { limite, deslocamento } = paginacao(parametros);
-    const cargas = db.prepare('SELECT * FROM cargas ORDER BY id DESC LIMIT ? OFFSET ?').all(limite, deslocamento);
+    let consulta = 'SELECT * FROM cargas';
+    const valores = [];
+    if (filiaisPermitidas !== null) {
+        if (!filiaisPermitidas.length) consulta += ' WHERE 0=1';
+        else {
+            const lugares = filiaisPermitidas.map(() => '?').join(',');
+            consulta += ` WHERE EXISTS (SELECT 1 FROM carga_pedidos cp JOIN pedidos p ON p.id=cp.pedido_id WHERE cp.carga_id=cargas.id)
+                AND NOT EXISTS (SELECT 1 FROM carga_pedidos cp JOIN pedidos p ON p.id=cp.pedido_id WHERE cp.carga_id=cargas.id AND p.filial_id NOT IN (${lugares}))`;
+            valores.push(...filiaisPermitidas);
+        }
+    }
+    const cargas = db.prepare(consulta + ' ORDER BY id DESC LIMIT ? OFFSET ?').all(...valores, limite, deslocamento);
     for (const carga of cargas) carga.pedidos = db.prepare(`SELECT p.id, p.status, p.total_centavos, c.nome AS cliente
         FROM carga_pedidos cp JOIN pedidos p ON p.id = cp.pedido_id JOIN clientes c ON c.id = p.cliente_id
         WHERE cp.carga_id = ? ORDER BY p.id`).all(carga.id);
     return cargas;
 }
 
-function obterCarga(id) {
+function obterCarga(id, filiaisPermitidas = null) {
     const carga = db.prepare('SELECT * FROM cargas WHERE id = ?').get(id);
     if (!carga) falhar('Carga não encontrada.', 404);
     carga.pedidos = db.prepare(`SELECT p.id, p.status, p.total_centavos, c.nome AS cliente FROM carga_pedidos cp
         JOIN pedidos p ON p.id = cp.pedido_id JOIN clientes c ON c.id = p.cliente_id WHERE cp.carga_id = ?`).all(id);
+    if (filiaisPermitidas !== null && (!carga.pedidos.length || carga.pedidos.some(pedido => {
+        const filial = db.prepare('SELECT filial_id FROM pedidos WHERE id=?').get(pedido.id)?.filial_id;
+        return !filiaisPermitidas.includes(filial);
+    }))) falhar('Carga não encontrada.', 404);
     carga.produtos = db.prepare(`SELECT pr.id AS produto_id, pr.nome, pr.unidade, SUM(i.quantidade) AS quantidade
         FROM carga_pedidos cp JOIN pedido_itens i ON i.pedido_id = cp.pedido_id JOIN produtos pr ON pr.id = i.produto_id
         WHERE cp.carga_id = ? GROUP BY pr.id, pr.nome, pr.unidade ORDER BY pr.nome`).all(id);
@@ -180,42 +195,48 @@ function faturarCarga(id) {
     });
 }
 
-function listarFaturamentos(parametros) {
+function listarFaturamentos(parametros, filiaisPermitidas = null) {
     const { limite, deslocamento } = paginacao(parametros);
+    const filtro = filiaisPermitidas === null ? '' : filiaisPermitidas.length ? `WHERE p.filial_id IN (${filiaisPermitidas.map(() => '?').join(',')})` : 'WHERE 0=1';
     return db.prepare(`SELECT f.*, p.cliente_id, c.nome AS cliente FROM faturamentos f
         JOIN pedidos p ON p.id = f.pedido_id JOIN clientes c ON c.id = p.cliente_id
-        ORDER BY f.id DESC LIMIT ? OFFSET ?`).all(limite, deslocamento);
+        ${filtro} ORDER BY f.id DESC LIMIT ? OFFSET ?`).all(...(filiaisPermitidas || []), limite, deslocamento);
 }
 
-function obterFaturamento(id) {
+function obterFaturamento(id, filiaisPermitidas = null) {
     const faturamento = db.prepare(`SELECT f.*, p.cliente_id, c.nome AS cliente FROM faturamentos f
         JOIN pedidos p ON p.id = f.pedido_id JOIN clientes c ON c.id = p.cliente_id WHERE f.id = ?`).get(id);
     if (!faturamento) falhar('Faturamento não encontrado.', 404);
+    if (filiaisPermitidas !== null && !filiaisPermitidas.includes(db.prepare('SELECT filial_id FROM pedidos WHERE id=?').get(faturamento.pedido_id).filial_id)) falhar('Faturamento não encontrado.', 404);
     faturamento.itens = db.prepare(`SELECT i.*, pr.nome AS produto, pr.unidade FROM pedido_itens i
         JOIN produtos pr ON pr.id = i.produto_id WHERE i.pedido_id = ?`).all(faturamento.pedido_id);
     return faturamento;
 }
 
-function relatorio(parametros) {
+function relatorio(parametros, filiaisPermitidas = null) {
     const inicio = parametros.get('inicio') || '0000-01-01';
     const fim = parametros.get('fim') || '9999-12-31';
     if (!dataValida(inicio) || !dataValida(fim) || inicio > fim) falhar('Período inválido.');
+    const escopo = filiaisPermitidas === null ? { sql: '1=1', valores: [] }
+        : filiaisPermitidas.length ? { sql: `p.filial_id IN (${filiaisPermitidas.map(() => '?').join(',')})`, valores: filiaisPermitidas }
+            : { sql: '1=0', valores: [] };
     const contagens = db.prepare(`SELECT (SELECT COUNT(*) FROM produtos) AS produtos,
         (SELECT COUNT(*) FROM clientes WHERE ativo = 1) AS clientes,
         (SELECT COUNT(*) FROM fornecedores WHERE ativo = 1) AS fornecedores,
-        (SELECT COUNT(*) FROM pedidos WHERE status = 'pendente') AS pedidos_pendentes,
-        (SELECT COUNT(*) FROM pedidos WHERE status = 'liberado') AS pedidos_liberados,
-        (SELECT COUNT(*) FROM pedidos WHERE status = 'faturado' AND data_emissao BETWEEN ? AND ?) AS pedidos_faturados,
-        (SELECT COALESCE(SUM(valor_centavos), 0) FROM faturamentos WHERE date(data_faturamento) BETWEEN ? AND ?) AS faturamento_centavos,
+        (SELECT COUNT(*) FROM pedidos p WHERE status = 'pendente' AND ${escopo.sql}) AS pedidos_pendentes,
+        (SELECT COUNT(*) FROM pedidos p WHERE status = 'liberado' AND ${escopo.sql}) AS pedidos_liberados,
+        (SELECT COUNT(*) FROM pedidos p WHERE status = 'faturado' AND data_emissao BETWEEN ? AND ? AND ${escopo.sql}) AS pedidos_faturados,
+        (SELECT COALESCE(SUM(f.valor_centavos), 0) FROM faturamentos f JOIN pedidos p ON p.id=f.pedido_id WHERE date(f.data_faturamento) BETWEEN ? AND ? AND ${escopo.sql}) AS faturamento_centavos,
         (SELECT COUNT(*) FROM produtos WHERE estoque <= estoque_minimo) AS estoque_baixo,
-        (SELECT COALESCE(SUM(estoque * custo_centavos), 0) FROM produtos) AS estoque_valor_centavos`).get(inicio, fim, inicio, fim);
+        (SELECT COALESCE(SUM(estoque * custo_centavos), 0) FROM produtos) AS estoque_valor_centavos`).get(
+        ...escopo.valores, ...escopo.valores, inicio, fim, ...escopo.valores, inicio, fim, ...escopo.valores);
     const vendas_categoria = db.prepare(`SELECT c.nome AS categoria, COALESCE(SUM(i.total_centavos), 0) AS valor_centavos
         FROM pedido_itens i JOIN pedidos p ON p.id = i.pedido_id JOIN produtos pr ON pr.id = i.produto_id
-        JOIN categorias c ON c.id = pr.categoria_id WHERE p.status = 'faturado' AND p.data_emissao BETWEEN ? AND ?
-        GROUP BY c.id ORDER BY valor_centavos DESC`).all(inicio, fim);
+        JOIN categorias c ON c.id = pr.categoria_id WHERE p.status = 'faturado' AND p.data_emissao BETWEEN ? AND ? AND ${escopo.sql}
+        GROUP BY c.id ORDER BY valor_centavos DESC`).all(inicio, fim, ...escopo.valores);
     const mais_vendidos = db.prepare(`SELECT pr.id, pr.nome, SUM(i.quantidade) AS quantidade, SUM(i.total_centavos) AS valor_centavos
         FROM pedido_itens i JOIN pedidos p ON p.id = i.pedido_id JOIN produtos pr ON pr.id = i.produto_id
-        WHERE p.status = 'faturado' AND p.data_emissao BETWEEN ? AND ? GROUP BY pr.id ORDER BY quantidade DESC LIMIT 10`).all(inicio, fim);
+        WHERE p.status = 'faturado' AND p.data_emissao BETWEEN ? AND ? AND ${escopo.sql} GROUP BY pr.id ORDER BY quantidade DESC LIMIT 10`).all(inicio, fim, ...escopo.valores);
     return { ...contagens, vendas_categoria, mais_vendidos };
 }
 

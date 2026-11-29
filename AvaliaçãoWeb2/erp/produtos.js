@@ -6,6 +6,10 @@ const consulta = `SELECT p.*, c.nome AS categoria, f.nome_fantasia AS fornecedor
     p.estoque - p.estoque_reservado AS estoque_disponivel
     FROM produtos p JOIN categorias c ON p.categoria_id = c.id
     LEFT JOIN fornecedores f ON f.id = p.fornecedor_id`;
+const consultaSemCusto = `SELECT p.id,p.nome,p.categoria_id,p.preco_centavos,p.estoque,p.estoque_minimo,
+    p.codigo_barras,p.fornecedor_id,p.unidade,p.estoque_reservado,p.ativo,p.categoria,f.nome_fantasia AS fornecedor,
+    p.estoque-p.estoque_reservado AS estoque_disponivel FROM produtos p JOIN categorias c ON p.categoria_id=c.id
+    LEFT JOIN fornecedores f ON f.id=p.fornecedor_id`;
 
 // Unidades de medida aceitas no cadastro.
 const unidades = ['UN', 'CX', 'PCT', 'FD', 'KG', 'LT', 'M', 'RL'];
@@ -54,7 +58,7 @@ function conferirCodigoBarras(codigo, id = 0) {
 }
 
 // Lista produtos com busca por código, código de barras, nome ou categoria.
-function listar(parametros = new URLSearchParams()) {
+function listar(parametros = new URLSearchParams(), incluirCusto = true) {
     const busca = (parametros.get('busca') ?? parametros.get('nome') ?? '').trim();
     const termo = '%' + busca + '%';
     const condicoes = ['(p.nome LIKE ? OR c.nome LIKE ? OR p.codigo_barras LIKE ? OR CAST(p.id AS TEXT) = ?)'];
@@ -69,7 +73,7 @@ function listar(parametros = new URLSearchParams()) {
     const { limite, deslocamento } = paginacao(parametros);
     const total = db.prepare(`SELECT COUNT(*) AS total FROM produtos p
         JOIN categorias c ON p.categoria_id = c.id${filtro}`).get(...valores).total;
-    const itens = db.prepare(consulta + filtro + ordenacao(parametros, colunasOrdem, 'nome') + ' LIMIT ? OFFSET ?')
+    const itens = db.prepare((incluirCusto ? consulta : consultaSemCusto) + filtro + ordenacao(parametros, colunasOrdem, 'nome') + ' LIMIT ? OFFSET ?')
         .all(...valores, limite, deslocamento);
     return { itens, total };
 }

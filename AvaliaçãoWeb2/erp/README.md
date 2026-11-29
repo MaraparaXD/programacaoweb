@@ -11,7 +11,7 @@ Projeto acadêmico da segunda avaliação em grupo de Programação Web, inspira
 
 Aplicação monolítica em Node.js, API REST própria, HTML/CSS/JavaScript puro e Fetch API. Usa `node:http`, `node:crypto`, `node:sqlite` e SQLite em arquivo, sem frameworks ou dependências de produção. Valores monetários ficam em centavos inteiros. `acesso.js` classifica rotas e centraliza a checagem de permissões antes dos handlers comerciais.
 
-O banco original e as tabelas comerciais sao preservados. As migracoes versionadas chegam a versao 4 e adicionam identidade, perfis, permissoes, escopos de filial, sessoes e auditoria sem apagar dados existentes. O banco local padrao e banco/erp.sqlite; em producao, configure ERP_BANCO fora da pasta do codigo.
+O banco original e as tabelas comerciais são preservados. As migrações chegam à versão 4 e adicionam identidade, perfis, permissões, filiais, sessões e auditoria sem apagar os registros existentes. O banco local padrão é `banco/erp.sqlite`; em produção, `ERP_BANCO` aponta para `/var/lib/minierp/erp.sqlite`.
 
 ## Execução local
 
@@ -69,11 +69,13 @@ Listagens compatíveis aceitam `pagina` e `limite` (máximo 100) e retornam `{it
 
 Executado `npm test`: **21 aprovados, 0 falhos**. A suíte cobre login, senha inválida, CSRF, troca de senha, RBAC, último administrador, escopo por filial, proteção de custos, CRUD comercial, migração, persistência, reservas, recebimentos, cargas e faturamento. Os bancos usados pelos testes são temporários.
 
-Chrome headless unavailable in this environment; visual browser flows were not tested.
+Os 21 testes também passaram na VPS com Node.js 22.22.1, usando bancos temporários. No Chrome local, foram validados administrador, vendedor, troca obrigatória de senha, logout, produtos e bloqueio da administração. No domínio publicado, foram validados HTTPS, login administrativo, painel, logout, cookies Secure/HttpOnly/SameSite, proteção CSRF, arquivos privados e persistência de sessão/dados após reiniciar o serviço.
 
 ## Segurança e implantação
 
-Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e rollback](docs/DEPLOY.md). A configuração de produção prevê usuário de sistema dedicado, banco em `/var/lib/minierp`, serviço systemd, Node em `127.0.0.1:3001` e Nginx/Certbot como proxy TLS. O deploy só deve ocorrer depois de verificar os serviços existentes e o acesso SSH.
+Publicado em **<https://minierp.tiago.lat>** em 29/11/2026. O serviço systemd `minierp` executa Node.js 22.22.1 como usuário dedicado, escutando em `127.0.0.1:3001`. O Nginx atende HTTPS com certificado Let's Encrypt válido até 27/02/2027. O banco persistente fica em `/var/lib/minierp`. A configuração do portfólio, UFW e Fail2ban foi comparada ao backup e preservada. A senha administrativa foi usada apenas no bootstrap e removida do arquivo de ambiente; nenhuma credencial está no Git.
+
+Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e rollback](docs/DEPLOY.md) para manutenção, caminhos, backups e recuperação. A aplicação local continua independente da VPS.
 
 ## Limitações
 

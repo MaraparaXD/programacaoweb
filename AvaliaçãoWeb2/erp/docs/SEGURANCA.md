@@ -11,7 +11,7 @@
 
 ## Sessão, CSRF e acesso
 
-As alterações exigem uma sessão válida e o token CSRF associado a ela. Cookies usam HttpOnly/SameSite Strict, com Secure quando `NODE_ENV=production`. O servidor escuta em `127.0.0.1` por padrão e não interpreta cabeçalhos de proxy como identidade de origem. Na VPS, somente o Nginx deve alcançar a porta local.
+As alterações exigem sessão válida e token CSRF associado. Cookies usam HttpOnly/SameSite Strict e Secure em produção. O servidor escuta em `127.0.0.1`. Na VPS, `TRUST_PROXY=loopback` aceita `X-Real-IP` somente de conexões locais e após validar o endereço. O Nginx sobrescreve esse cabeçalho e `X-Forwarded-For`; clientes não podem enviar uma origem arbitrária ao aplicativo. Sem essa configuração, a origem é o endereço da conexão direta.
 
 O servidor exige autorização por módulo/operação em `acesso.js`, valida IDs e aplica escopo de filial em listagem, detalhe, criação, alteração e ações de pedido. Produtos sem permissão de custo não retornam `custo_centavos`, e relatórios sem permissão financeira omitem valores monetários. A interface também esconde a entrada administrativa conforme permissões, mas a API permanece a autoridade final.
 

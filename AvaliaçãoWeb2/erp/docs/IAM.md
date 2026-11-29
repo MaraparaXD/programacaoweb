@@ -2,7 +2,7 @@
 
 ## Fluxo de autenticação
 
-O login é `POST /api/auth/login`. Credenciais inválidas retornam uma mensagem genérica; tentativas são limitadas por conta e endereço da conexão direta. O aplicativo não confia em `X-Forwarded-For`. Em produção, Nginx deve ser o único proxy local e encaminhar para `127.0.0.1:3001`.
+O login é `POST /api/auth/login`. Credenciais inválidas retornam mensagem genérica; tentativas são limitadas por conta e origem. O aplicativo não usa `X-Forwarded-For`. Com `TRUST_PROXY=loopback`, aceita `X-Real-IP` válido somente do Nginx local, que sobrescreve o cabeçalho. Sem essa configuração, usa o endereço da conexão direta.
 
 Senhas usam `node:crypto.scrypt` com salt aleatório de 16 bytes. O banco guarda hash e salt, nunca a senha. O administrador `adm` é criado apenas quando a tabela de usuários está vazia, usando `ADMIN_USERNAME` e `ADMIN_PASSWORD`. A senha precisa ter ao menos 12 caracteres. Depois do bootstrap, remova `ADMIN_PASSWORD` do arquivo de ambiente; reinícios não redefinem a senha.
 

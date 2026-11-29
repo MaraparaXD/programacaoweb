@@ -1,94 +1,96 @@
 # Deploy e rollback
 
-## Estado real desta entrega
+## Estado em 29/11/2026
 
-**Deploy não realizado.** Ainda não houve inspeção remota de SO, processos, portas, Nginx, UFW, Fail2ban, espaço em disco ou serviços já instalados. A chave SSH local foi recusada e a tentativa automatizada com a senha do arquivo de acesso foi bloqueada pela ferramenta. Portanto, não foi alterado nenhum serviço da VPS; DNS, HTTPS, systemd e disponibilidade em `minierp.tiago.lat` não foram confirmados.
+Publicado em <https://minierp.tiago.lat>. A conexão SSH usou a chave local criptografada e o segredo do arquivo de acesso, sem imprimir valores ou incluir segredos no repositório. O serviço executa o código do commit `348aa0e`.
 
-O diretório `/opt/minierp`, banco `/var/lib/minierp`, usuário `minierp`, serviço systemd e configuração Nginx abaixo são a preparação proposta, não instalações já existentes.
+| Item | Configuração verificada |
+|---|---|
+| Sistema | Ubuntu 26.04.1 LTS |
+| Node.js | 22.22.1, instalado pelo repositório Ubuntu, sem atualização global do sistema |
+| Código | `/opt/minierp/releases/348aa0e`, link `/opt/minierp/current` |
+| Serviço | `/etc/systemd/system/minierp.service`, ativo e habilitado |
+| Usuário | `minierp:minierp`, sem shell de login |
+| Banco | `/var/lib/minierp/erp.sqlite`, proprietário `minierp`, modo 0600; diretório 0700 |
+| Ambiente | `/etc/minierp/minierp.env`, proprietário root, modo 0600 |
+| Rede do Node | `127.0.0.1:3001`, sem abertura pública |
+| Nginx | site dedicado `/etc/nginx/sites-available/minierp.tiago.lat` e link em `sites-enabled` |
+| Certificado | Let's Encrypt, válido até 27/02/2027; `certbot.timer` ativo |
+| Backup anterior | `/var/backups/minierp/20261129T215935Z`, diretório root 0700 |
 
-## Pré-verificações obrigatórias
+O backup preserva Nginx, lista de serviços e estados de UFW/Fail2ban. Como era a primeira instalação, não existia banco anterior do ERP na VPS. Depois do bootstrap, foi criado `erp-pos-bootstrap.sqlite` nesse diretório usando a API de backup do SQLite. O certificado e o banco não são arquivos do Git.
 
-Depois de obter acesso SSH autorizado, inspecione o host antes de escrever arquivos:
+A configuração `tiago.lat` foi comparada byte a byte com o backup e permaneceu idêntica. O portfólio continuou retornando HTTPS 200. Regras UFW e estado Fail2ban também foram comparados e preservados.
+
+## Serviço e ambiente
+
+A unidade instalada corresponde a [deploy/minierp.service](../deploy/minierp.service). Executa `/usr/bin/node /opt/minierp/current/servidor.js` como `minierp`, com `NoNewPrivileges`, `PrivateTmp`, sistema de arquivos protegido e escrita restrita a `/var/lib/minierp`.
+
+O arquivo protegido de ambiente contém:
+
+```dotenv
+ADMIN_USERNAME=adm
+NODE_ENV=production
+PORT=3001
+HOST=127.0.0.1
+SESSION_TTL_MINUTES=480
+TRUST_PROXY=loopback
+ERP_BANCO=/var/lib/minierp/erp.sqlite
+```
+
+`ADMIN_PASSWORD` foi fornecida somente no primeiro bootstrap a partir do arquivo local do proprietário e removida do ambiente e da área temporária após a criação da conta. O serviço foi reiniciado e o login voltou a ser validado, confirmando que reinícios não redefinem a senha.
+
+Para recuperar uma conta pela administração local da VPS, use um terminal interativo:
 
 ```sh
-id
-hostnamectl
-node --version
-df -h /
-ss -ltnp
-systemctl --type=service --state=running
-systemctl status nginx
-nginx -T
-ufw status verbose
-fail2ban-client status
-getent ahosts minierp.tiago.lat
+sudo -u minierp env ERP_BANCO=/var/lib/minierp/erp.sqlite \
+  /usr/bin/node /opt/minierp/current/admin.js recuperar-senha adm
 ```
 
-Revise a saída completa do Nginx localmente, pois configurações podem conter caminhos ou valores internos. Confirme que a porta 3001 não está em uso e que o endereço DNS aponta para esta VPS antes de continuar. Não altere regras globais de firewall nem serviços do portfólio.
+A senha nova é solicitada sem eco e as sessões existentes são revogadas. O comando não precisa do npm na VPS.
 
-## Instalação proposta
+## Nginx, HTTPS e Cloudflare
 
-1. Salve uma cópia da configuração Nginx atual, lista de unidades, links de sites, banco e diretório de releases, se já existirem. Armazene backups fora do diretório público e valide que podem ser lidos.
-2. Crie usuário/grupo de sistema sem shell de login `minierp`; prepare `/opt/minierp/releases`, `/opt/minierp/current`, `/etc/minierp` e `/var/lib/minierp`. O banco deve pertencer ao usuário do serviço.
-3. Copie somente o código rastreado do branch de entrega para uma nova release. Não copie `.env`, `senhaparalogin.txt`, bancos locais, logs ou backups.
-4. Crie `/etc/minierp/minierp.env` com proprietário `root:root` e modo `0600`. Defina `NODE_ENV=production`, `HOST=127.0.0.1`, `PORT=3001`, `ERP_BANCO=/var/lib/minierp/erp.sqlite` e `SESSION_TTL_MINUTES=480`. Durante o primeiro bootstrap configure `ADMIN_USERNAME=adm` e insira localmente a senha administrativa. Não inclua a senha em comandos ou logs. Depois de inicializar e confirmar a conta, remova `ADMIN_PASSWORD` desse arquivo.
-5. Execute a migração como o usuário de serviço, com permissão de escrita somente em `/var/lib/minierp`. Confirme `PRAGMA user_version=3`, `PRAGMA integrity_check` e contagem de dados comerciais antes de habilitar tráfego.
-6. Aponte `/opt/minierp/current` para a release validada e instale uma unidade systemd dedicada:
+A configuração final corresponde a [deploy/minierp.nginx.conf](../deploy/minierp.nginx.conf). O host HTTP redireciona para HTTPS, mantendo a validação ACME em `/var/lib/minierp-acme`. O proxy HTTPS aponta para o Node local e sobrescreve os cabeçalhos de origem. `nginx -t` passou antes de cada reload.
 
-```ini
-[Unit]
-Description=Mini ERP acadêmico
-After=network.target
+O certificado foi emitido com Certbot no modo webroot. A renovação automática usa `certbot.timer`; o hook `/etc/letsencrypt/renewal-hooks/deploy/minierp` valida e recarrega o Nginx após renovar o certificado desse domínio. O arquivo equivalente está em [deploy/renovar-certificado.sh](../deploy/renovar-certificado.sh).
 
-[Service]
-Type=simple
-User=minierp
-Group=minierp
-WorkingDirectory=/opt/minierp/current
-EnvironmentFile=/etc/minierp/minierp.env
-ExecStart=/usr/bin/node /opt/minierp/current/servidor.js
-Restart=on-failure
-RestartSec=3
-UMask=0077
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/var/lib/minierp
+Foi executado `certbot renew --cert-name minierp.tiago.lat --dry-run --non-interactive`: a simulação de renovação terminou com sucesso. O certificado de produção permaneceu válido até 27/02/2027.
 
-[Install]
-WantedBy=multi-user.target
-```
+O DNS A foi confirmado apontando para a VPS. O certificado HTTPS foi validado diretamente na origem e por um navegador externo. O painel Cloudflare não foi acessado: o proprietário pode ativar o proxy e selecionar SSL/TLS **Full (strict)**. O certificado válido na origem já permite esse modo.
 
-7. Configure um arquivo Nginx exclusivo para `minierp.tiago.lat`, sem substituir arquivos existentes. Antes de recarregar, `nginx -t` deve passar:
+## Validações realizadas
 
-```nginx
-server {
-    listen 80;
-    server_name minierp.tiago.lat;
-    location / {
-        proxy_pass http://127.0.0.1:3001;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
+- `node --test` no usuário de serviço e em bancos temporários: 21 aprovados, 0 falhos, com Node.js 22.22.1.
+- SQLite: `PRAGMA integrity_check=ok`, nenhuma violação de chave estrangeira e `user_version=4`.
+- Banco novo: 16 produtos, 6 clientes, 5 pedidos de demonstração, 1 administrador e 7 perfis.
+- HTTPS externo 200; login administrativo, painel, consulta comercial e logout no Chrome.
+- Cookie de sessão Secure/HttpOnly/SameSite Strict; escrita sem CSRF retornou 403; API anônima retornou 401.
+- `.env`, SQLite, código do servidor e caminho de backup retornaram 404.
+- Reinício de `minierp.service`: sessão e dados persistiram; logout invalidou o acesso no servidor.
+- Serviço ativo/habilitado; Nginx e timer Certbot ativos; porta 3001 somente em loopback.
 
-8. Valide `nginx -t`; só então faça reload do Nginx. Não exponha a porta 3001 no firewall. Emita o certificado com Certbot apenas depois de confirmar DNS e a acessibilidade HTTP na origem. Teste HTTPS na origem. No Cloudflare, depois, ative o proxy e selecione SSL/TLS **Full (strict)**.
+Os testes de perfis vendedor/administrador foram realizados no Chrome com banco temporário local. A produção foi validada com a conta administrativa existente, sem criar contas de teste nela.
 
-## Verificação pós-deploy
+## Próximas atualizações
 
-Confirmar status e logs do serviço sem imprimir variáveis de ambiente; testar `curl http://127.0.0.1:3001`, DNS, certificado HTTPS, login, logout, permissões de perfis diferentes, `PRAGMA integrity_check`, persistência e reinício do serviço. Não marcar qualquer item como aprovado antes de executá-lo.
+1. Verifique `git status`, testes e arquivos da release. Exporte somente arquivos rastreados da pasta ERP; não envie bancos, `.env`, segredos ou backups.
+2. Crie nova pasta em `/opt/minierp/releases/<commit>` e mantenha o código com proprietário root e leitura para o serviço.
+3. Faça backup consistente do banco com a API SQLite e copie a configuração dedicada antes de uma migração. Não substitua o banco por dados locais.
+4. Execute os testes da release com banco temporário como `minierp`; preserve o arquivo `/etc/minierp/minierp.env`.
+5. Aponte o link `current` para a nova release, reinicie somente `minierp` e valide login, dados e integridade.
+6. Alterações de Nginx exigem `nginx -t` antes do reload. Não modifique configurações dos demais sites, firewall, Fail2ban ou SSH.
 
 ## Rollback
 
-1. Remova o tráfego do novo host se já estiver publicado; mantenha os demais virtual hosts ativos.
-2. Pare somente `minierp.service`.
-3. Reaponte `/opt/minierp/current` à release anterior e restaure apenas o arquivo Nginx de `minierp.tiago.lat`, caso este deploy o tenha criado ou alterado. Não restaure arquivos globais do Nginx por cima das configurações posteriores.
-4. Se uma migração precisar de reversão, pare o serviço e restaure a cópia íntegra do banco anterior; não remova a base atual antes de confirmar a cópia. A migração é aditiva e o código legado deve continuar legível por backup.
-5. Execute `nginx -t` antes do reload, inicie a versão anterior e verifique os outros sites e serviços.
+Para uma atualização futura, pare `minierp`, reapresente o link `current` à release anterior e reinicie o serviço. Restaure um backup de banco somente se a migração for incompatível e após preservar uma cópia do banco atual; restaurar o snapshot inicial elimina operações posteriores.
 
-Os passos acima são um runbook. Como não houve acesso remoto aprovado, nenhum backup ou rollback foi executado nesta entrega.
+Como esta foi a primeira publicação, o rollback desta instalação consiste em retirar apenas o host novo e parar o serviço:
+
+```sh
+sudo systemctl disable --now minierp.service
+sudo unlink /etc/nginx/sites-enabled/minierp.tiago.lat
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Mantenha os dados, certificado, código e backups para recuperação. Não restaure globalmente `/etc/nginx` por cima de alterações posteriores de outros sites. Não foi necessário executar rollback durante esta publicação.

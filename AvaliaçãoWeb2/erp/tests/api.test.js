@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, rmSync, readFileSync } = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { once } = require('node:events');
@@ -53,13 +54,19 @@ test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 2
         servidor = await iniciarServidor(caminho);
         let base = servidor.endereco;
         let id;
+        let produtosIniciais;
+        let movimentosIniciais;
+        let vendasIniciais;
         const dados = { nome: 'Produto de teste', categoria_id: 1, preco_centavos: 1234, estoque: 10, estoque_minimo: 2 };
         await t.test('Página, dados iniciais e categorias', async () => {
             for (const rota of ['/', '/style.css', '/app.js']) {
                 assert.equal((await fetch(base + rota)).status, 200);
             }
-            assert.equal((await chamar(base, '/produtos', 200)).length, 10);
-            assert.equal((await chamar(base, '/categorias', 200)).length, 3);
+            produtosIniciais = (await chamar(base, '/produtos', 200)).length;
+            assert.ok(produtosIniciais >= 10);
+            assert.ok((await chamar(base, '/categorias', 200)).length >= 3);
+            movimentosIniciais = (await chamar(base, '/movimentacoes', 200)).length;
+            vendasIniciais = (await chamar(base, '/relatorio', 200)).vendas_centavos;
         });
         await t.test('Cadastro, leitura, filtro e edição', async () => {
             const criado = await chamar(base, '/produtos', 201, 'POST', dados);
@@ -77,7 +84,7 @@ test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 2
             const resposta = await fetch(base + '/api/produtos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
             assert.equal(resposta.status, 400);
             await chamar(base, '/produtos/9999', 404);
-            assert.equal((await chamar(base, '/produtos', 200)).length, 11);
+            assert.equal((await chamar(base, '/produtos', 200)).length, produtosIniciais + 1);
         });
         await t.test('Venda, entrada, relatório e proteção do estoque', async () => {
             await chamar(base, '/movimentacoes', 201, 'POST', { produto_id: id, tipo: 'venda', quantidade: 3 });
@@ -85,8 +92,8 @@ test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 2
             assert.equal((await chamar(base, '/produtos/' + id, 200)).estoque, 7);
             await chamar(base, '/movimentacoes', 201, 'POST', { produto_id: id, tipo: 'entrada', quantidade: 2 });
             assert.equal((await chamar(base, '/produtos/' + id, 200)).estoque, 9);
-            assert.equal((await chamar(base, '/movimentacoes', 200)).length, 2);
-            assert.equal((await chamar(base, '/relatorio', 200)).vendas_centavos, 3702);
+            assert.equal((await chamar(base, '/movimentacoes', 200)).length, movimentosIniciais + 2);
+            assert.equal((await chamar(base, '/relatorio', 200)).vendas_centavos, vendasIniciais + 3702);
             await chamar(base, '/produtos/' + id, 409, 'DELETE');
         });
         await t.test('Exclusão de produto sem movimentações', async () => {
@@ -101,9 +108,140 @@ test('API completa: CRUD, filtros, estoque, erros e persistência', { timeout: 2
             const produto = await chamar(base, '/produtos/' + id, 200);
             assert.equal(produto.nome, 'Produto alterado');
             assert.equal(produto.estoque, 9);
-            assert.equal((await chamar(base, '/produtos', 200)).length, 11);
-            assert.equal((await chamar(base, '/movimentacoes', 200)).length, 2);
+            assert.equal((await chamar(base, '/produtos', 200)).length, produtosIniciais + 1);
+            assert.equal((await chamar(base, '/movimentacoes', 200)).length, movimentosIniciais + 2);
         });
+    } finally {
+        await parar(servidor);
+        rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('ERP: recebimento, pedido, carga e faturamento com reservas', { timeout: 20000 }, async t => {
+    const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-operacoes-'));
+    let servidor;
+    try {
+        servidor = await iniciarServidor(join(pasta, 'teste.sqlite'));
+        const base = servidor.endereco;
+        const produto = (await chamar(base, '/produtos', 200)).find(p => p.id === 1);
+
+        await t.test('Recebimento atualiza saldo uma única vez', async () => {
+            const saldo = (await chamar(base, '/produtos/1', 200)).estoque;
+            const recebido = await chamar(base, '/recebimentos', 201, 'POST', {
+                fornecedor_id: 1, documento: 'TESTE-001', itens: [{ produto_id: 1, quantidade: 3, custo_unitario_centavos: 1200 }]
+            });
+            await chamar(base, '/recebimentos/' + recebido.id + '/confirmar', 200, 'POST', {});
+            await chamar(base, '/recebimentos/' + recebido.id + '/confirmar', 409, 'POST', {});
+            await chamar(base, '/recebimentos', 409, 'POST', {
+                fornecedor_id: 1, documento: 'TESTE-001', itens: [{ produto_id: 1, quantidade: 3, custo_unitario_centavos: 1200 }]
+            });
+            assert.equal((await chamar(base, '/produtos/1', 200)).estoque, saldo + 3);
+        });
+
+        let pedidoId;
+        let cargaId;
+        await t.test('Pedido confirmado reserva, carga conferida fatura uma vez', async () => {
+            const pedido = await chamar(base, '/pedidos', 201, 'POST', {
+                cliente_id: 4, filial_id: 1, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro',
+                itens: [{ produto_id: produto.id, quantidade: 2, desconto_percentual: 10 }]
+            });
+            pedidoId = pedido.id;
+            assert.equal(pedido.total_centavos, 3402);
+            await chamar(base, `/pedidos/${pedidoId}/confirmar`, 200, 'POST', {});
+            assert.equal((await chamar(base, '/produtos/1', 200)).estoque_reservado, 2);
+            await chamar(base, `/pedidos/${pedidoId}/liberar`, 200, 'POST', {});
+            const carga = await chamar(base, '/cargas', 201, 'POST', {
+                motorista: 'Motorista teste', veiculo: 'Van', placa: 'ABC1D23', destino: 'Santarém',
+                pedido_ids: [pedidoId]
+            });
+            cargaId = carga.id;
+            await chamar(base, '/cargas', 409, 'POST', {
+                motorista: 'Motorista teste', veiculo: 'Van', placa: 'ABC1D23', destino: 'Santarém', pedido_ids: [pedidoId]
+            });
+            await chamar(base, `/cargas/${cargaId}/separar`, 200, 'POST', {});
+            await chamar(base, `/cargas/${cargaId}/conferir`, 200, 'POST', {});
+            const faturamento = await chamar(base, `/cargas/${cargaId}/faturar`, 200, 'POST', {});
+            assert.equal(faturamento.faturamentos.length, 1);
+            assert.equal((await chamar(base, '/pedidos/' + pedidoId, 200)).status, 'faturado');
+            assert.equal((await chamar(base, '/produtos/1', 200)).estoque_reservado, 0);
+            assert.equal((await chamar(base, `/pedidos/${pedidoId}/faturar`, 409, 'POST', {})).erro !== undefined, true);
+        });
+        await t.test('Estoque insuficiente reverte todas as reservas do pedido', async () => {
+            const antes = (await chamar(base, '/produtos/1', 200)).estoque_reservado;
+            const pedido = await chamar(base, '/pedidos', 201, 'POST', {
+                cliente_id: 4, filial_id: 1, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro',
+                itens: [{ produto_id: 1, quantidade: 1 }, { produto_id: 6, quantidade: 100000 }]
+            });
+            await chamar(base, `/pedidos/${pedido.id}/confirmar`, 409, 'POST', {});
+            assert.equal((await chamar(base, '/produtos/1', 200)).estoque_reservado, antes);
+            assert.equal((await chamar(base, `/pedidos/${pedido.id}`, 200)).status, 'rascunho');
+        });
+    } finally {
+        await parar(servidor);
+        rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('ERP: cadastros, validações e paginação', { timeout: 20000 }, async t => {
+    const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-cadastros-'));
+    let servidor;
+    try {
+        servidor = await iniciarServidor(join(pasta, 'teste.sqlite'));
+        const base = servidor.endereco;
+        await t.test('Cliente e fornecedor podem ser criados, editados e excluídos', async () => {
+            const cliente = await chamar(base, '/clientes', 201, 'POST', {
+                nome: 'Cliente temporário', tipo_pessoa: 'F', documento: '52998224725', cidade: 'Santarém'
+            });
+            await chamar(base, `/clientes/${cliente.id}`, 200, 'PUT', {
+                nome: 'Cliente atualizado', tipo_pessoa: 'F', documento: '52998224725', ativo: false
+            });
+            assert.equal((await chamar(base, `/clientes/${cliente.id}`, 200)).nome, 'Cliente atualizado');
+            await chamar(base, `/clientes/${cliente.id}`, 200, 'DELETE');
+            const fornecedor = await chamar(base, '/fornecedores', 201, 'POST', {
+                razao_social: 'Fornecedor temporário Ltda', cnpj: '11222333000181'
+            });
+            await chamar(base, `/fornecedores/${fornecedor.id}`, 200, 'PUT', {
+                razao_social: 'Fornecedor atualizado Ltda', cnpj: '11222333000181'
+            });
+            await chamar(base, `/fornecedores/${fornecedor.id}`, 200, 'DELETE');
+            await chamar(base, '/clientes?pagina=1&limite=2', 200);
+        });
+        await t.test('Planos de pagamento validam e persistem condições', async () => {
+            const plano = await chamar(base, '/planos-pagamento', 201, 'POST', {
+                codigo: '45D', descricao: '45 dias', parcelas: 1, prazo_dias: 45
+            });
+            assert.equal(plano.prazo_dias, 45);
+            await chamar(base, `/planos-pagamento/${plano.id}`, 200, 'PUT', {
+                codigo: '45D', descricao: '45 dias atualizado', parcelas: 1, prazo_dias: 45
+            });
+            await chamar(base, '/planos-pagamento', 400, 'POST', {
+                codigo: 'ERRO', descricao: 'Plano inválido', parcelas: 0, prazo_dias: 0
+            });
+        });
+    } finally {
+        await parar(servidor);
+        rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
+test('Migração atualiza banco da etapa anterior preservando seus produtos', { timeout: 20000 }, async () => {
+    const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-migracao-'));
+    const caminho = join(pasta, 'legado.sqlite');
+    let servidor;
+    try {
+        const db = new DatabaseSync(caminho);
+        db.exec(readFileSync(join(__dirname, '..', 'banco', 'schema.sql'), 'utf8'));
+        db.exec(readFileSync(join(__dirname, '..', 'banco', 'dados.sql'), 'utf8'));
+        db.exec('PRAGMA user_version = 1');
+        db.close();
+        servidor = await iniciarServidor(caminho);
+        const base = servidor.endereco;
+        const produto = await chamar(base, '/produtos/1', 200);
+        assert.equal(produto.nome, 'Caderno universitário');
+        assert.ok((await chamar(base, '/produtos', 200)).length >= 10);
+        const verificador = new DatabaseSync(caminho, { readOnly: true });
+        assert.equal(verificador.prepare('PRAGMA user_version').get().user_version, 2);
+        verificador.close();
     } finally {
         await parar(servidor);
         rmSync(pasta, { recursive: true, force: true });

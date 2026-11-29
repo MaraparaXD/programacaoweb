@@ -63,7 +63,6 @@ async function carregarProdutos(busca = '') {
             botao.dataset.id = produto.id;
             botao.dataset.acao = nome.toLowerCase();
             botao.className = nome === 'Excluir' ? 'danger' : 'secondary';
-            botao.disabled = true;
             acoes.append(botao);
         }
     }
@@ -112,37 +111,145 @@ async function atualizarTudo() {
     await Promise.all([carregarProdutos($('busca').value), carregarResumo(), carregarSeletores(), carregarMovimentos()]);
 }
 
-// Tarefa pendente: conectar o formulário de produto à API POST ou PUT.
+// Volta o formulário para o modo de cadastro: sem ID, estoque liberado e botão com o texto padrão.
+function modoCadastro() {
+    $('produto-id').value = '';
+    $('estoque').disabled = false;
+    $('salvar-produto').textContent = 'Salvar produto';
+}
+
+// Lê o formulário de produto, valida e envia POST (produto novo) ou PUT (edição).
 async function salvarProduto(evento) {
     evento.preventDefault();
-    mensagem('Cadastro e edição ainda precisam ser integrados.', true);
+    const id = $('produto-id').value;
+    const nome = $('nome').value.trim();
+    const categoria = $('categoria').value;
+    const preco = $('preco').value;
+    const estoque = $('estoque').value;
+    const estoqueMinimo = $('estoque-minimo').value;
+
+    // Confere os campos em branco antes de converter, porque Number('') vira 0 e passaria batido.
+    // O estoque inicial só é exigido no cadastro, já que na edição o campo fica travado.
+    if (!nome || !categoria || preco === '' || estoqueMinimo === '' || (!id && estoque === '')) {
+        mensagem('Preencha todos os campos obrigatórios.', true);
+        return;
+    }
+
+    const dados = {
+        nome: nome,
+        categoria_id: Number(categoria),
+        preco_centavos: Math.round(Number(preco) * 100),
+        estoque_minimo: Number(estoqueMinimo)
+    };
+    // Na edição o saldo só muda por movimentações, então o estoque não vai no PUT.
+    if (!id) dados.estoque = Number(estoque);
+
+    // Desabilita o botão durante o envio para evitar cliques duplos.
+    const botao = $('salvar-produto');
+    botao.disabled = true;
+    try {
+        if (id) await api('/produtos/' + id, 'PUT', dados);
+        else await api('/produtos', 'POST', dados);
+        $('form-produto').reset();
+        modoCadastro();
+        await atualizarTudo();
+        mensagem('Produto salvo com sucesso.');
+    } catch (erro) {
+        mensagem(erro.message, true);
+    } finally {
+        botao.disabled = false;
+    }
 }
 
-// Tarefa pendente: buscar o produto pelo ID e preencher o formulário.
+// Busca o produto pelo ID, preenche o formulário e abre o painel para edição.
 async function editarProduto(id) {
-    mensagem('Edição ainda precisa ser integrada.', true);
+    try {
+        const produto = await api('/produtos/' + id);
+        $('produto-id').value = produto.id;
+        $('nome').value = produto.nome;
+        $('categoria').value = produto.categoria_id;
+        $('preco').value = (produto.preco_centavos / 100).toFixed(2);
+        // O estoque aparece só para consulta: quem altera o saldo são as movimentações.
+        $('estoque').value = produto.estoque;
+        $('estoque').disabled = true;
+        $('estoque-minimo').value = produto.estoque_minimo;
+        $('salvar-produto').textContent = 'Atualizar produto';
+
+        const painel = $('form-produto').closest('details');
+        painel.open = true;
+        painel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $('nome').focus();
+        mensagem('');
+    } catch (erro) {
+        mensagem(erro.message, true);
+    }
 }
 
-// Tarefa pendente: confirmar a operação e chamar DELETE na API.
+// Pede confirmação e exclui o produto. O servidor recusa (409) se ele já tiver movimentações.
 async function excluirProduto(id) {
-    mensagem('Exclusão ainda precisa ser integrada.', true);
+    if (!confirm('Tem certeza de que deseja excluir este produto?')) return;
+    try {
+        const resultado = await api('/produtos/' + id, 'DELETE');
+        // Se o produto excluído estava aberto para edição, volta para o modo cadastro.
+        if (Number($('produto-id').value) === id) {
+            $('form-produto').reset();
+            modoCadastro();
+        }
+        await atualizarTudo();
+        mensagem(resultado.mensagem || 'Produto excluído com sucesso.');
+    } catch (erro) {
+        mensagem(erro.message, true);
+    }
 }
 
-// Tarefa pendente: enviar os dados do formulário ao endpoint de movimentações.
+// Envia uma entrada ou uma venda para o servidor, que atualiza o estoque junto com o histórico.
 async function salvarMovimento(evento) {
     evento.preventDefault();
-    mensagem('Registro de movimentação ainda precisa ser integrado.', true);
+    const produto = $('mov-produto').value;
+    const tipo = $('mov-tipo').value;
+    const quantidade = $('mov-quantidade').value;
+
+    if (!produto || !tipo || quantidade === '') {
+        mensagem('Selecione o produto, o tipo e informe a quantidade.', true);
+        return;
+    }
+
+    const dados = {
+        produto_id: Number(produto),
+        tipo: tipo,
+        quantidade: Number(quantidade)
+    };
+
+    const botao = $('salvar-movimento');
+    botao.disabled = true;
+    try {
+        await api('/movimentacoes', 'POST', dados);
+        $('form-movimento').reset();
+        await atualizarTudo();
+        mensagem(tipo === 'venda' ? 'Venda registrada com sucesso.' : 'Entrada registrada com sucesso.');
+    } catch (erro) {
+        // Inclui o caso de venda maior que o saldo, que o servidor devolve como erro 409.
+        mensagem(erro.message, true);
+    } finally {
+        botao.disabled = false;
+    }
 }
 
-// Tarefa pendente: enviar o filtro digitado à função carregarProdutos.
+// Aplica o texto digitado como filtro na lista de produtos (o filtro roda no SQL do servidor).
 async function buscarProdutos(evento) {
     evento.preventDefault();
-    mensagem('Busca ainda precisa ser integrada.', true);
+    try {
+        await carregarProdutos($('busca').value.trim());
+        mensagem('');
+    } catch (erro) {
+        mensagem(erro.message, true);
+    }
 }
 
 // Inicializa os eventos e carrega os dados do servidor ao abrir a página.
 async function iniciar() {
     $('form-produto').addEventListener('submit', salvarProduto);
+    $('form-produto').addEventListener('reset', modoCadastro);
     $('form-movimento').addEventListener('submit', salvarMovimento);
     $('form-busca').addEventListener('submit', buscarProdutos);
     $('lista-produtos').addEventListener('click', evento => {

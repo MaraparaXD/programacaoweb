@@ -30,13 +30,13 @@
         </div>
         <p id="mensagem" role="status" aria-live="polite" hidden></p>
         <section id="produtos" class="panel">
-            <div class="panel-head"><div><h2>Produtos</h2><p>Catálogo e disponibilidade em estoque.</p></div><span class="tag">Cadastro em preparação</span></div>
+            <div class="panel-head"><div><h2>Produtos</h2><p>Catálogo e disponibilidade em estoque.</p></div></div>
             <form id="form-busca" class="search" role="search">
-                <label for="busca">Buscar produto</label><div class="inline"><input id="busca" placeholder="Nome ou categoria" disabled><button disabled>Buscar</button></div>
+                <label for="busca">Buscar produto</label><div class="inline"><input id="busca" placeholder="Nome ou categoria"><button>Buscar</button></div>
             </form>
             <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead><tbody id="lista-produtos"></tbody></table></div>
             <details class="form-panel">
-                <summary>Formulário de produto (em preparação)</summary>
+                <summary>Formulário de produto</summary>
                 <form id="form-produto" class="fields">
                     <input type="hidden" id="produto-id">
                     <label>Nome<input id="nome" required maxlength="120"></label>
@@ -44,18 +44,18 @@
                     <label>Preço (R$)<input id="preco" type="number" min="0.01" step="0.01" required></label>
                     <label>Estoque inicial<input id="estoque" type="number" min="0" step="1" required></label>
                     <label>Estoque mínimo<input id="estoque-minimo" type="number" min="0" step="1" required></label>
-                    <div class="form-actions"><button id="salvar-produto" disabled>Salvar produto</button><button type="reset" class="secondary">Limpar</button></div>
+                    <div class="form-actions"><button id="salvar-produto">Salvar produto</button><button type="reset" class="secondary">Limpar</button></div>
                 </form>
             </details>
         </section>
         <section id="movimentacoes" class="panel">
-            <div class="panel-head"><div><h2>Movimentações</h2><p>Histórico de entradas e vendas.</p></div><span class="tag">Registro em preparação</span></div>
-            <details class="form-panel"><summary>Registrar movimentação (em preparação)</summary>
+            <div class="panel-head"><div><h2>Movimentações</h2><p>Histórico de entradas e vendas.</p></div></div>
+            <details class="form-panel"><summary>Registrar movimentação</summary>
                 <form id="form-movimento" class="fields">
                     <label>Produto<select id="mov-produto" required><option value="">Selecione</option></select></label>
                     <label>Tipo<select id="mov-tipo"><option value="entrada">Entrada</option><option value="venda">Venda</option></select></label>
                     <label>Quantidade<input id="mov-quantidade" type="number" min="1" step="1" required></label>
-                    <div class="form-actions"><button id="salvar-movimento" disabled>Registrar</button></div>
+                    <div class="form-actions"><button id="salvar-movimento">Registrar</button></div>
                 </form>
             </details>
             <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Valor unitário</th><th>Data (UTC)</th></tr></thead><tbody id="lista-movimentos"></tbody></table></div>

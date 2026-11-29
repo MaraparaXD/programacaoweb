@@ -103,9 +103,15 @@ function validarPlano(dados) {
 
 function listarPlanos(parametros) {
     const condicoes = ['1 = 1'];
+    const valores = [];
+    const busca = (parametros.get('busca') || '').trim();
+    if (busca) {
+        condicoes.push('(pl.codigo LIKE ? OR pl.descricao LIKE ?)');
+        valores.push('%' + busca + '%', '%' + busca + '%');
+    }
     filtroStatus(parametros, condicoes, 'pl');
     return listarPaginado('SELECT pl.* FROM planos_pagamento pl', 'SELECT COUNT(*) AS total FROM planos_pagamento pl',
-        ' WHERE ' + condicoes.join(' AND '), [], parametros,
+        ' WHERE ' + condicoes.join(' AND '), valores, parametros,
         { codigo: 'pl.codigo', descricao: 'pl.descricao', prazo: 'pl.prazo_dias' }, 'prazo');
 }
 

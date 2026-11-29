@@ -1,0 +1,32 @@
+[
+  {
+    "largura": 1920,
+    "altura": 1080,
+    "documento": 13510,
+    "scrollHorizontal": false
+  },
+  {
+    "largura": 1366,
+    "altura": 768,
+    "documento": 14719,
+    "scrollHorizontal": false
+  },
+  {
+    "largura": 1024,
+    "altura": 768,
+    "documento": 19824,
+    "scrollHorizontal": false
+  },
+  {
+    "largura": 768,
+    "altura": 1024,
+    "documento": 28225,
+    "scrollHorizontal": false
+  },
+  {
+    "largura": 390,
+    "altura": 844,
+    "documento": 31582,
+    "scrollHorizontal": false
+  }
+]

@@ -21,6 +21,8 @@ function contextoDaRota(metodo, caminho) {
 
 function rotinaDaRota(contexto) {
     const caminho = contexto.caminho;
+    const opcoes = caminho.match(/^\/api\/opcoes\/(203|302|316|336|1122|1301|901)$/);
+    if (opcoes && contexto.metodo === 'GET') return Number(opcoes[1]);
     const regras = [
         [/^\/api\/admin\/usuarios\/\d+\/permissoes/, 530],
         [/^\/api\/admin\/usuarios\/\d+\/filiais/, 131],

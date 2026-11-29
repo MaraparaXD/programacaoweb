@@ -9,7 +9,9 @@ Projeto acadêmico da segunda avaliação em grupo de Programação Web, inspira
 
 ## Arquitetura
 
-Aplicação monolítica em Node.js, API REST própria, HTML/CSS/JavaScript puro e Fetch API. Usa `node:http`, `node:crypto`, `node:sqlite` e SQLite em arquivo, sem frameworks ou dependências de produção. Valores monetários ficam em centavos inteiros. `acesso.js` classifica rotas e centraliza a checagem de permissões antes dos handlers comerciais.
+Aplicação monolítica em Node.js, API REST própria, HTML/CSS/JavaScript puro com módulos ES e Fetch API. Usa `node:http`, `node:crypto`, `node:sqlite` e SQLite em arquivo, sem frameworks ou dependências de produção. Valores monetários ficam em centavos inteiros. `acesso.js` classifica rotas e centraliza a checagem de permissões antes dos handlers comerciais.
+
+O front-end usa login independente em `/login`, shell responsivo com sidebar e busca de rotinas, roteamento por hash e um módulo por domínio em `public/js/modulos`. Cada troca de rota carrega apenas o módulo e os dados autorizados daquela tela. Formulários, filtros, paginação, tabelas, diálogos, confirmações, detalhes e mensagens reutilizam componentes nativos compartilhados.
 
 O banco original e as tabelas comerciais são preservados. As migrações chegam à versão 4 e adicionam identidade, perfis, permissões, filiais, sessões e auditoria sem apagar os registros existentes. O banco local padrão é `banco/erp.sqlite`; em produção, `ERP_BANCO` aponta para `/var/lib/minierp/erp.sqlite`.
 
@@ -62,14 +64,15 @@ Todas as rotas comerciais sob `/api` exigem sessão. Escritas também exigem `X-
 - Cadastros e estoque: `/api/produtos`, `/api/clientes`, `/api/fornecedores`, `/api/planos-pagamento`, `/api/movimentacoes`, `/api/estoque/ajustes`.
 - Vendas e logística: `/api/pedidos`, `/api/recebimentos`, `/api/cargas`, `/api/faturamentos`.
 - Relatórios: `GET /api/relatorio` e `GET /api/dashboard`, com filtros de período `inicio` e `fim`.
+- Opções autorizadas por rotina: `GET /api/opcoes/:rotina`, com campos mínimos para seletores operacionais sem liberar outro módulo inteiro.
 
 Listagens compatíveis aceitam `pagina` e `limite` (máximo 100) e retornam `{itens, total}`. Detalhes são consultados pela rota `GET /:id`. A API responde 401 sem sessão, 403 sem permissão, 400 para entrada inválida, 404 para registro fora do escopo ou inexistente e 409 para conflito de regra/dependência.
 
 ## Testes e status desta revisão
 
-Executado `npm test`: **21 aprovados, 0 falhos**. A suíte cobre login, senha inválida, CSRF, troca de senha, RBAC, último administrador, escopo por filial, proteção de custos, CRUD comercial, migração, persistência, reservas, recebimentos, cargas e faturamento. Os bancos usados pelos testes são temporários.
+Executado `npm test`: **22 aprovados, 0 falhos**. A suíte cobre login, senha inválida, CSRF, troca de senha, RBAC, último administrador, escopo por filial, opções mínimas por rotina, proteção de custos, CRUD comercial, migração, persistência, reservas, recebimentos, cargas, faturamento e a permissão separada para confirmar pedidos durante a criação. Os bancos usados pelos testes são temporários.
 
-Os 21 testes também passaram na VPS com Node.js 22.22.1, usando bancos temporários. No Chrome local, foram validados administrador, vendedor, troca obrigatória de senha, logout, produtos e bloqueio da administração. No domínio publicado, foram validados HTTPS, login administrativo, painel, logout, cookies Secure/HttpOnly/SameSite, proteção CSRF, arquivos privados e persistência de sessão/dados após reiniciar o serviço.
+No Chrome local, foram validados administrador e vendedor, troca obrigatória de senha, bloqueio administrativo, todas as rotas, CRUD de cliente, criação pela 316, edição pela 336, logout, skip link e gaveta móvel. Foram geradas 45 capturas antes e 45 depois em 1920×1080, 1366×768, 1024×768, 768×1024 e 390×844; consulte [evidências do redesign](docs/evidencias/README.md).
 
 ## Segurança e implantação
 
@@ -79,7 +82,11 @@ Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e 
 
 ## Limitações
 
-É um ERP acadêmico: não emite documentos fiscais, integra pagamentos, transportadoras ou SEFAZ, e não atribui pedidos a vendedores individuais. O escopo de vendas usa as filiais existentes. A API tem paginação, mas ainda não há controles visuais de página.
+É um ERP acadêmico: não emite documentos fiscais, integra pagamentos, transportadoras ou SEFAZ, e não atribui pedidos a vendedores individuais. O escopo de vendas usa as filiais existentes. Listagens comerciais têm controles visuais de filtro, ordenação e página; integrações fiscais e rastreamento externo continuam fora do escopo.
+
+## Sistema visual
+
+A direção “Mesa operacional” usa marinho na navegação, azul nas ações, superfícies brancas e fundo cinza frio. O contrato de tokens e componentes está em [DESIGN.md](DESIGN.md); a decisão e a auditoria inicial estão em `.impeccable/` e `DESIGN-IS-2026-11-29/`. Foram aplicadas as skills `learn-codebase`, `design-is`, `impeccable`, `modern-web-design` e `web-design-guidelines` do repositório informado na especificação.
 
 ## Uso de IA
 

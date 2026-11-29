@@ -70,6 +70,52 @@ test('Rotas comerciais são classificadas para futura verificação central de p
     assert.equal(acesso.contextoDaRota('DELETE', '/api/clientes/3').acao, 'excluir');
 });
 
+test('Opções de rotina respeitam RBAC, filiais e campos mínimos dos seletores', { timeout: 20000 }, async () => {
+    const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-opcoes-'));
+    let servidor;
+    try {
+        servidor = await iniciarServidor(join(pasta, 'opcoes.sqlite'));
+        const base = servidor.endereco;
+        assert.equal((await fetch(base + '/api/opcoes/901')).status, 401);
+        const opcoesPedido = await chamar(base, '/opcoes/316?busca=Mouse', 200);
+        assert.ok(opcoesPedido.produtos.length > 0);
+        assert.ok(opcoesPedido.produtos.every(produto => produto.nome.includes('Mouse')));
+        assert.deepEqual(Object.keys(opcoesPedido.produtos[0]).sort(), ['estoque_disponivel', 'id', 'nome', 'preco_centavos', 'unidade']);
+        assert.ok(opcoesPedido.filiais.length >= 2);
+        const buscaInvalida = await chamar(base, '/opcoes/316?busca=' + encodeURIComponent("' OR 1=1 --"), 200);
+        assert.equal(buscaInvalida.produtos.length, 0);
+        const perfis = await chamar(base, '/admin/perfis', 200);
+        const perfil = perfis.find(item => item.codigo === 'logistica');
+        const conta = await chamar(base, '/admin/usuarios', 201, 'POST', { nome: 'Logística teste', usuario: 'logistica_opcoes', perfil_id: perfil.id, filiais: [1] });
+        const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: conta.usuario, senha: conta.senha_temporaria }) });
+        assert.equal(login.status, 200);
+        const cookies = login.headers.getSetCookie().map(item => item.split(';')[0]);
+        const cabecalhos = { Cookie: cookies.join('; '), 'X-CSRF-Token': decodeURIComponent(cookies.find(item => item.startsWith('erp_csrf=')).slice('erp_csrf='.length)), 'Content-Type': 'application/json' };
+        const troca = await fetch(base + '/api/auth/senha', { method: 'POST', headers: cabecalhos, body: JSON.stringify({ senha_atual: conta.senha_temporaria, senha_nova: randomBytes(24).toString('base64url') }) });
+        assert.equal(troca.status, 200);
+        const resposta = await fetch(base + '/api/opcoes/901', { headers: cabecalhos });
+        assert.equal(resposta.status, 200);
+        const opcoes = await resposta.json();
+        assert.ok(opcoes.pedidos.some(item => item.id === 5));
+        assert.ok(!opcoes.pedidos.some(item => item.id === 2));
+        assert.ok(opcoes.pedidos.length <= 100);
+        assert.deepEqual(Object.keys(opcoes.pedidos[0]).sort(), ['cliente', 'id', 'total_centavos']);
+        const referencias = await fetch(base + '/api/opcoes/203', { headers: cabecalhos });
+        assert.equal(referencias.status, 200);
+        const produtos = await referencias.json();
+        assert.deepEqual(Object.keys(produtos.fornecedores[0]).sort(), ['id', 'nome']);
+        for (const rota of ['/fornecedores', '/admin/usuarios', '/opcoes/316', '/opcoes/1301']) {
+            assert.equal((await fetch(base + '/api' + rota, { headers: cabecalhos })).status, 403);
+        }
+        for (const rota of ['/opcoes/202', '/opcoes/528']) {
+            assert.equal((await fetch(base + '/api' + rota, { headers: cabecalhos })).status, 404);
+        }
+    } finally {
+        await parar(servidor);
+        rmSync(pasta, { recursive: true, force: true });
+    }
+});
+
 test('IAM: login, CSRF, senha inicial, RBAC, logout e proteção do último administrador', { timeout: 20000 }, async t => {
     const pasta = mkdtempSync(join(tmpdir(), 'mini-erp-iam-'));
     let servidor;
@@ -121,6 +167,8 @@ test('IAM: login, CSRF, senha inicial, RBAC, logout e proteção do último admi
             assert.equal(pedidoAlheio.status, 404);
             const listaPedidos = await fetch(base + '/api/pedidos', { headers: { Cookie: cookie } });
             assert.equal((await listaPedidos.json()).itens.some(item => item.id === pedidoFilialUm.id), false);
+            const confirmarSemPermissao = await fetch(base + '/api/pedidos', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ cliente_id: 4, filial_id: 2, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro', confirmar: true, itens: [{ produto_id: 1, quantidade: 1 }] }) });
+            assert.equal(confirmarSemPermissao.status, 403);
             const pedidoOutraFilial = await fetch(base + '/api/pedidos', { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ cliente_id: 4, filial_id: 1, vendedor_id: 1, plano_pagamento_id: 1, forma_pagamento: 'dinheiro', itens: [{ produto_id: 1, quantidade: 1 }] }) });
             assert.equal(pedidoOutraFilial.status, 404);
             const semCsrf = await fetch(base + '/api/admin/perfis', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: 'Inválido' }) });

@@ -19,8 +19,29 @@ const host = process.env.HOST || '127.0.0.1';
 // Arquivos públicos permitidos, evitando acesso a arquivos privados.
 const arquivos = {
     '/': ['index.html', 'text/html'],
+    '/login': ['login.html', 'text/html'],
+    '/login.html': ['login.html', 'text/html'],
+    '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
     '/style.css': ['style.css', 'text/css'],
-    '/app.js': ['app.js', 'application/javascript']
+    '/app.js': ['app.js', 'application/javascript'],
+    '/css/base.css': ['css/base.css', 'text/css'],
+    '/css/layout.css': ['css/layout.css', 'text/css'],
+    '/css/componentes.css': ['css/componentes.css', 'text/css'],
+    '/css/login.css': ['css/login.css', 'text/css'],
+    '/css/responsividade.css': ['css/responsividade.css', 'text/css'],
+    '/js/app.js': ['js/app.js', 'application/javascript'],
+    '/js/api.js': ['js/api.js', 'application/javascript'],
+    '/js/rotas.js': ['js/rotas.js', 'application/javascript'],
+    '/js/autenticacao.js': ['js/autenticacao.js', 'application/javascript'],
+    '/js/componentes.js': ['js/componentes.js', 'application/javascript'],
+    '/js/modulos/dashboard.js': ['js/modulos/dashboard.js', 'application/javascript'],
+    '/js/modulos/cadastros.js': ['js/modulos/cadastros.js', 'application/javascript'],
+    '/js/modulos/pedidos.js': ['js/modulos/pedidos.js', 'application/javascript'],
+    '/js/modulos/estoque.js': ['js/modulos/estoque.js', 'application/javascript'],
+    '/js/modulos/expedicao.js': ['js/modulos/expedicao.js', 'application/javascript'],
+    '/js/modulos/faturamento.js': ['js/modulos/faturamento.js', 'application/javascript'],
+    '/js/modulos/relatorios.js': ['js/modulos/relatorios.js', 'application/javascript'],
+    '/js/modulos/iam.js': ['js/modulos/iam.js', 'application/javascript']
 };
 
 // Envia uma resposta JSON com o código HTTP informado.
@@ -38,6 +59,38 @@ function filiaisDoEscopo(usuario) {
 function exigirFilial(usuario, filialId) {
     const escopo = filiaisDoEscopo(usuario);
     if (escopo !== null && !escopo.includes(Number(filialId))) produtos.falhar('Registro não encontrado.', 404);
+}
+
+// Fornece apenas referências necessárias à rotina autorizada, sem liberar outros módulos.
+function opcoesDaRotina(rotina, parametros, usuario) {
+    const resultado = {};
+    if (rotina === 203) resultado.categorias = db.prepare('SELECT id,nome FROM categorias ORDER BY nome LIMIT 100').all();
+    if ([203, 1301].includes(rotina)) {
+        resultado.fornecedores = db.prepare(`SELECT id,COALESCE(NULLIF(nome_fantasia,''),razao_social) AS nome
+            FROM fornecedores WHERE ativo=1 ORDER BY nome LIMIT 100`).all();
+    }
+    if ([302, 316, 336].includes(rotina)) {
+        resultado.planos = db.prepare('SELECT id,descricao FROM planos_pagamento WHERE ativo=1 ORDER BY descricao LIMIT 100').all();
+    }
+    if ([316, 336].includes(rotina)) {
+        resultado.clientes = db.prepare('SELECT id,nome,plano_pagamento_id FROM clientes WHERE ativo=1 ORDER BY nome LIMIT 100').all();
+        resultado.vendedores = db.prepare('SELECT id,nome FROM vendedores WHERE ativo=1 ORDER BY nome LIMIT 100').all();
+        const filiais = filiaisDoEscopo(usuario);
+        const filtro = filiais === null ? '' : filiais.length ? ` AND id IN (${filiais.map(() => '?').join(',')})` : ' AND 0=1';
+        resultado.filiais = db.prepare(`SELECT id,nome FROM filiais WHERE ativo=1${filtro} ORDER BY id LIMIT 100`).all(...(filiais || []));
+    }
+    if ([316, 336, 1122, 1301].includes(rotina)) {
+        const busca = (parametros.get('busca') || '').trim();
+        const termo = '%' + busca + '%';
+        resultado.produtos = db.prepare(`SELECT id,nome,preco_centavos,estoque-estoque_reservado AS estoque_disponivel,unidade
+            FROM produtos WHERE ativo=1 AND (nome LIKE ? OR codigo_barras LIKE ? OR CAST(id AS TEXT)=?)
+            ORDER BY nome LIMIT 100`).all(termo, termo, busca);
+    }
+    if (rotina === 901) {
+        const filtros = new URLSearchParams({ status: 'liberado', sem_carga: '1', pagina: '1', limite: '100' });
+        resultado.pedidos = pedidos.listar(filtros, filiaisDoEscopo(usuario)).itens.map(({ id, cliente, total_centavos }) => ({ id, cliente, total_centavos }));
+    }
+    return resultado;
 }
 
 function podeConsultarDados(req, codigo, acao) {
@@ -114,6 +167,8 @@ async function atenderAPI(req, res, url) {
     if (!usuarioAtual) produtos.falhar('Autenticação necessária.', 401);
     if (usuarioAtual.troca_senha && pathname !== '/api/auth/senha') produtos.falhar('Altere a senha temporária antes de continuar.', 403);
     await acesso.autorizar(req, pathname);
+    const rotaOpcoes = pathname.match(/^\/api\/opcoes\/(203|302|316|336|1122|1301|901)$/);
+    if (rotaOpcoes && metodo === 'GET') return json(res, 200, opcoesDaRotina(Number(rotaOpcoes[1]), searchParams, usuarioAtual));
     if (pathname === '/api/admin/usuarios' && metodo === 'GET') return json(res, 200, auth.listarUsuarios(searchParams.get('busca') || ''));
     if (pathname === '/api/admin/usuarios' && metodo === 'POST') return json(res, 201, auth.usuarioSalvar(await lerJSON(req), 0, req));
     const adminUsuario = pathname.match(/^\/api\/admin\/usuarios\/(\d+)(?:\/(senha|sessoes|permissoes|filiais))?$/);
@@ -265,7 +320,14 @@ async function atenderAPI(req, res, url) {
     if (pathname === '/api/clientes/status' && metodo === 'PATCH') return json(res, 200, cadastros.alterarStatusCliente(Number(searchParams.get('id')), await lerJSON(req)));
     if (pathname === '/api/pedidos') {
         if (metodo === 'GET') return json(res, 200, pedidos.listar(searchParams, filiaisDoEscopo(usuarioAtual)));
-        if (metodo === 'POST') { const dados = await lerJSON(req); exigirFilial(usuarioAtual, dados.filial_id); return json(res, 201, pedidos.criar(dados)); }
+        if (metodo === 'POST') {
+            const dados = await lerJSON(req);
+            exigirFilial(usuarioAtual, dados.filial_id);
+            if (dados.confirmar === true && !auth.verificarPermissao(req, { rotina: 336, permissao: 'confirmar' })) {
+                produtos.falhar('Acesso não autorizado.', 403);
+            }
+            return json(res, 201, pedidos.criar(dados));
+        }
     }
     if (idTexto && idTexto[1] === 'pedidos') {
         if (!produtos.inteiro(id, 1)) produtos.falhar('ID inválido.');
@@ -290,7 +352,13 @@ async function atenderAPI(req, res, url) {
     if (statusCliente && metodo === 'PATCH') return json(res, 200, cadastros.alterarStatusCliente(Number(statusCliente[1]), await lerJSON(req)));
     if (pathname === '/api/recebimentos') {
         if (metodo === 'GET') return json(res, 200, operacoes.listarRecebimentos(searchParams));
-        if (metodo === 'POST') return json(res, 201, operacoes.criarRecebimento(await lerJSON(req)));
+        if (metodo === 'POST') {
+            const dados = await lerJSON(req);
+            if (dados.confirmar === true && !auth.verificarPermissao(req, { rotina: 1301, permissao: 'confirmar' })) {
+                produtos.falhar('Acesso não autorizado.', 403);
+            }
+            return json(res, 201, operacoes.criarRecebimento(dados));
+        }
     }
     if (idTexto && idTexto[1] === 'recebimentos' && metodo === 'GET') return json(res, 200, operacoes.obterRecebimento(id));
     const acaoRecebimento = pathname.match(/^\/api\/recebimentos\/(\d+)\/confirmar$/);

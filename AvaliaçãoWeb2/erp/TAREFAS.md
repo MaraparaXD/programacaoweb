@@ -10,8 +10,14 @@
 - [x] Proteger último administrador, rotinas administrativas e dados por filial/custo/relatório.
 - [x] Registrar eventos de autenticação, administração e alterações comerciais.
 - [x] Criar `.env.example`, ignorar segredos e atualizar README, matriz e documentação.
-- [x] Executar testes automatizados: 21 passaram, 0 falharam.
-- [x] Repetir a suíte na VPS com usuário dedicado, Node.js 22.22.1 e bancos temporários: 21 passaram.
+- [x] Reorganizar o front-end em login separado, shell responsivo e uma rotina por rota.
+- [x] Padronizar listagens, filtros, paginação, detalhes, formulários, diálogos e mensagens.
+- [x] Implementar a área de pedido 316 e a edição completa 336 com reservas e transições.
+- [x] Separar as telas IAM 131, 528, 529 e 530 e preservar o RBAC real do servidor.
+- [x] Capturar 45 telas antes e 45 depois nas cinco resoluções solicitadas.
+- [x] Executar testes automatizados: 22 passaram, 0 falharam.
+- [x] Validar no Chrome todas as rotas, CRUD, pedido, administrador, vendedor, teclado e mobile.
+- [x] Repetir a suíte anterior na VPS com usuário dedicado, Node.js 22.22.1 e bancos temporários: 21 passaram.
 - [x] Corrigir e testar no Chrome login, troca obrigatória, perfis administrador/vendedor e logout.
 - [x] Acessar a VPS com a chave e o segredo do TXT, sem expor credenciais.
 - [x] Inspecionar a VPS e salvar backup antes do deploy.

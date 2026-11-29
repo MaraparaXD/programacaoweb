@@ -1,115 +1,111 @@
-# Mini ERP — Gestão de estoque e vendas
+# Mini ERP Comercial
 
-Segunda Avaliação em grupo de Programação Web — Sistemas de Informação.
-
+Projeto acadêmico da segunda avaliação em grupo de Programação Web, inspirado em rotinas de distribuição do TOTVS WinThor. É uma implementação independente, sem vínculo oficial com a TOTVS e sem uso de código, marca ou ativos proprietários.
 
 ## Integrantes
 
-- TIAGO MARAPARA LEÃO — matrícula 2024013680
-- SANDER ALEX DE AMORIM FEITOSA - matrícula 2024004804 
+- Tiago Marapara Leão — matrícula 2024013680
+- Sander Alex de Amorim Feitosa — matrícula 2024004804
 
-## Tema
+## Objetivo e arquitetura
 
- ERP de controle de estoque e vendas para pequenos comércios. Permite consultar produtos, registrar entradas e vendas e acompanhar indicadores de estoque. A entidade principal é `produtos`. Confirmar com o professor se o tema está disponível para o grupo.
+O sistema integra cadastros comerciais, pedidos, estoque, recebimentos, expedição e faturamento em uma aplicação local. A interface HTML/CSS/JavaScript usa Fetch API para chamar uma API REST própria, servida por HTTP com módulos nativos do Node.js. O SQLite guarda os dados em arquivo local e oferece chaves estrangeiras e transações sem exigir um servidor de banco separado. Valores monetários são armazenados como centavos inteiros.
 
-## Banco escolhido e justificativa
+Tecnologias: Node.js 22.13 ou superior, `node:http`, `node:sqlite`, SQLite, HTML5, CSS3, JavaScript puro e Fetch API. Não há frameworks ou dependências de produção.
 
-Foi escolhido SQLite porque o trabalho utiliza registros estruturados e relacionamentos entre produtos, categorias e movimentações. O SQLite mantém tudo em um arquivo local, dispensa instalar um servidor de banco separado e oferece SQL, chaves estrangeiras e transações. As vendas e entradas são gravadas junto com a mudança do estoque, garantindo que ambas as operações sejam concluídas ou revertidas juntas. Os preços são inteiros em centavos, evitando erros comuns de arredondamento ao armazenar valores monetários.
+## Banco e dados de demonstração
 
-O modelo tem três tabelas:
+As tabelas originais `categorias`, `produtos` e `movimentacoes` são mantidas e atualizadas por migração versionada (`PRAGMA user_version`). O script não remove registros existentes. As tabelas comerciais incluem `fornecedores`, `clientes`, `vendedores`, `filiais`, `planos_pagamento`, `pedidos`, `pedido_itens`, `recebimentos`, `recebimento_itens`, `cargas`, `carga_pedidos` e `faturamentos`, com chaves estrangeiras, restrições e índices.
 
-- `categorias`: id e nome; uma categoria pode ter vários produtos.
-- `produtos`: id, nome, categoria_id, preco_centavos, estoque e estoque_minimo.
-- `movimentacoes`: id, produto_id, tipo, quantidade, preco_centavos e data. Um produto pode ter várias movimentações.
+O primeiro banco recebe mais de dez produtos, cadastros e operações fictícias para demonstração. Repetir a inicialização não duplica os dados. O arquivo `banco/erp.sqlite` é local e ignorado pelo Git; os scripts SQL são a fonte reproduzível.
 
-A principal limitação é o suporte a várias escritas simultâneas: em uma aplicação comercial com muitos usuários, um banco como PostgreSQL seria mais adequado. O sistema é local e acadêmico; não implementa autenticação, emissão de notas fiscais, pagamentos ou gestão contábil. O histórico impede a exclusão de produtos movimentados, preservando a integridade das vendas.
+## Instalação e execução
 
-## Tecnologias e arquitetura
+1. Instale Node.js 22.13 ou superior.
+2. No terminal, entre nesta pasta (`AvaliaçãoWeb2/erp`).
+3. Inicialize ou atualize o banco: `npm run banco`.
+4. Inicie o servidor: `npm start`.
+5. Abra <http://127.0.0.1:3000>.
+6. Rode os testes em outro terminal: `npm test`.
 
-HTML, CSS e JavaScript puro no navegador → Fetch API → servidor HTTP Node.js → SQLite. O servidor foi implementado com `node:http` e `node:sqlite`, sem frameworks nem serviços externos. Express é recomendado na proposta, mas não obrigatório. A página e a API usam a mesma origem, portanto não é necessário configurar CORS.
+Não é necessário `npm install`: o projeto usa módulos nativos. Para preservar os registros, não apague o arquivo SQLite. Os testes usam banco temporário.
 
-## Como executar
+## Rotinas disponíveis
 
-1. Instale Node.js **22.13 ou superior** (recomenda-se Node.js 24 LTS), com npm. A versão 22 pode exibir aviso experimental sobre SQLite; isso não impede a execução.
-2. Extraia o ZIP ou clone o repositório. Abra um terminal na pasta que contém `package.json`.
-3. Execute `npm run banco`. O script cria `banco/erp.sqlite`, as três tabelas e os dez produtos iniciais. Repetir o comando não duplica nem apaga dados.
-4. Execute `npm start` e mantenha o terminal aberto.
-5. Acesse http://127.0.0.1:3000 no navegador. Não abra o HTML diretamente pelo explorador de arquivos.
-6. Para encerrar, pressione Ctrl+C no terminal. Para reiniciar, use `npm start` novamente.
-
-Não é necessário `npm install`, pois o projeto utiliza apenas módulos nativos. Não apague `banco/erp.sqlite` se quiser preservar os registros. O arquivo é criado localmente e não deve ser enviado ao GitHub; os scripts SQL reproduzem o banco.
-
-## Rotas da API
-
-| Método | Rota | Função |
+| Rotina | Módulo | Implementação |
 |---|---|---|
-| GET | `/api/produtos` | Lista produtos |
-| GET | `/api/produtos?nome=mouse` | Filtra por nome ou categoria |
-| GET | `/api/produtos/:id` | Consulta um produto |
-| POST | `/api/produtos` | Cadastra um produto |
-| PUT | `/api/produtos/:id` | Atualiza nome, categoria, preço e estoque mínimo |
-| DELETE | `/api/produtos/:id` | Exclui produto sem movimentações |
-| GET | `/api/categorias` | Lista categorias |
-| GET | `/api/movimentacoes` | Lista entradas e vendas |
-| POST | `/api/movimentacoes` | Registra uma entrada ou venda |
-| GET | `/api/relatorio` | Calcula indicadores no banco |
+| 1122 | Ajuste de entrada/saída de estoque | Justificativa obrigatória; respeita reservas |
+| 202 | Fornecedores | API CRUD e cadastro/listagem na interface |
+| 203 | Produtos | CRUD existente ampliado; estoque muda por movimentação |
+| 302 | Clientes | API CRUD, inativação e cadastro/listagem na interface |
+| 316 | Digitação de pedido | Múltiplos itens, rascunho e cálculo no servidor |
+| 336 | Alteração/liberação de pedido | Filtros, consulta, edição pela API e transições validadas |
+| 523 | Planos de pagamento | API CRUD, valores iniciais e cadastro/listagem na interface |
+| 901 | Montagem de carga | Pedidos liberados, separação, conferência e faturamento da carga |
+| 1301 | Recebimento | Confirmação transacional com entrada de estoque |
+| 1402 | Faturamento de carga | Disponível após conferência |
+| 1406 | Faturamento por pedido | Disponível para pedido liberado sem carga ativa |
 
-### Exemplos de corpo JSON
+### Regras principais
 
-Cadastro de produto (`POST /api/produtos`):
+- Estoque disponível é o estoque físico menos as reservas. Rascunhos não reservam; pedidos confirmados reservam; cancelamento libera; faturamento baixa físico e reserva na mesma transação.
+- O servidor calcula os preços e totais do pedido a partir do preço cadastrado. Descontos são percentuais inteiros limitados a 50% por item.
+- Saídas avulsas e ajustes não consomem quantidade reservada. Erros em recebimento, carga ou faturamento provocam rollback.
+- Um pedido não pode estar em duas cargas ativas nem ser faturado duas vezes. Recebimentos confirmados não podem ser confirmados novamente.
+- O comprovante de faturamento é interno e acadêmico, sem valor fiscal. Não há emissão de NF-e, integração SEFAZ, tributos complexos, transportadoras ou pagamento real.
 
-```json
-{"nome":"Lápis","categoria_id":1,"preco_centavos":250,"estoque":20,"estoque_minimo":5}
-```
+## API REST
 
-Edição (`PUT /api/produtos/:id`):
+| Método e rota | Uso |
+|---|---|
+| `GET/POST /api/produtos` | Lista e cadastra produtos; aceita `nome`, `busca`, filtros, paginação e ordenação |
+| `GET/PUT/DELETE /api/produtos/:id` | Consulta, altera cadastro ou exclui produto sem histórico |
+| `GET /api/categorias` | Lista categorias |
+| `GET/POST /api/clientes` | Lista/cadastra clientes |
+| `GET/PUT/DELETE /api/clientes/:id` | Consulta/altera/exclui cliente sem pedidos |
+| `PATCH /api/clientes/:id/status` | Ativa ou inativa cliente |
+| `GET/POST /api/fornecedores` | Lista/cadastra fornecedores |
+| `GET/PUT/DELETE /api/fornecedores/:id` | Consulta/altera/exclui fornecedor sem vínculos |
+| `GET/POST /api/planos-pagamento` | Lista/cadastra condições de pagamento |
+| `GET/PUT/DELETE /api/planos-pagamento/:id` | Consulta/altera/exclui condição sem vínculos |
+| `GET /api/vendedores`, `GET /api/filiais` | Lista cadastros auxiliares |
+| `GET/POST /api/pedidos` | Consulta com filtros ou cria pedido |
+| `GET/PUT /api/pedidos/:id` | Consulta detalhes ou altera pedido elegível |
+| `POST /api/pedidos/:id/confirmar`, `/liberar`, `/cancelar`, `/faturar` | Transições do pedido e faturamento individual |
+| `GET/POST /api/recebimentos` | Consulta ou registra recebimento |
+| `POST /api/recebimentos/:id/confirmar` | Confirma recebimento uma única vez |
+| `GET/POST /api/cargas` | Consulta ou cria carga |
+| `GET /api/cargas/:id` | Detalha carga e produtos consolidados |
+| `POST /api/cargas/:id/separar`, `/conferir`, `/cancelar`, `/faturar` | Atualiza a carga ou fatura pedidos conferidos |
+| `GET /api/faturamentos` | Lista comprovantes internos |
+| `GET /api/movimentacoes`, `POST /api/movimentacoes` | Histórico, entrada ou venda avulsa |
+| `POST /api/estoque/ajustes` | Ajuste de estoque com justificativa |
+| `GET /api/relatorio`, `GET /api/dashboard` | Indicadores e agregações SQL; aceitam período `inicio`/`fim` |
 
-```json
-{"nome":"Lápis HB","categoria_id":1,"preco_centavos":300,"estoque_minimo":5}
-```
+Listagens aceitam `pagina` e `limite` (até 100) e devolvem `{itens, total}` quando paginadas. Sem paginação, as rotas de produtos, clientes e fornecedores preservam o retorno em lista usado pela interface anterior.
 
-Entrada ou venda (`POST /api/movimentacoes`):
+## Interface
 
-```json
-{"produto_id":1,"tipo":"venda","quantidade":2}
-```
-
-Use `Content-Type: application/json` nas requisições com corpo. Os números devem ser enviados como números JSON, não strings. As operações retornam JSON e códigos HTTP 200/201 (sucesso), 400 (dados inválidos), 404 (não encontrado), 409 (conflito), 413 (corpo muito grande), 415 (formato incorreto) ou 500 (erro interno).
+O menu navega entre painel, cadastros, pedidos, recebimentos, cargas, produtos e movimentações. A tela permite cadastrar clientes, fornecedores e planos; digitar pedido com vários itens; confirmar recebimento; acompanhar estoque e executar transições de pedidos/cargas. A interface tem layout responsivo e feedback de erro/sucesso sem recarregar a página.
 
 ## Testes
 
-Execute `npm test` em outro terminal, sem precisar parar o servidor principal. Os testes criam um banco temporário e iniciam um servidor isolado, verificando dados iniciais, CRUD, filtros, erros, entradas, vendas, proteção de estoque e persistência após reinício. Não alteram o banco de trabalho.
+`npm test` cria bancos SQLite temporários e cobre CRUD básico de produtos, clientes, fornecedores e planos; validações; persistência; migração de banco legado; recebimento duplicado; reservas e rollback; carga; faturamento e transições. A execução validada neste ciclo passou com 15 testes (15 aprovados, 0 falhos). A página também foi aberta no Chrome headless: a API conectou e carregou os dados do painel e dos módulos. Não foi feita automação de cliques para percorrer todos os formulários.
 
-## Organização dos arquivos
+## Limitações
 
-```text
-mini-erp/
-  banco/
-    schema.sql       estrutura das tabelas
-    dados.sql        registros iniciais
-  public/
-    index.html       estrutura da interface
-    style.css        layout e responsividade
-    app.js           comunicação com a API e DOM
-  tests/
-    api.test.js      testes automatizados
-  banco.js           conexão e inicialização
-  produtos.js        funções CRUD e validações
-  estoque.js         movimentações e relatório
-  servidor.js        servidor HTTP e rotas
-  package.json       comandos de execução
-  TAREFAS.md         pendências da segunda etapa
-  README.md          documentação do projeto
-```
+Aplicação acadêmica local, sem autenticação e sem concorrência de múltiplos usuários em escala. A API permite editar os cadastros e pedidos, mas a interface ainda não expõe todas as telas de edição/exclusão. Os fluxos fiscais, integração externa, separação por coletor, transportadora e contas a receber estão fora do escopo.
 
-## Uso de IA e referências
+## Referências consultadas
 
-O ChatGPT foi utilizado como apoio na definição do escopo, modelagem das tabelas, documentação e testes automatizados. O Claude foi utilizado como auxiliar para revisão de bugs e erros na segunda parte do projeto, que compreende salvamento, edição, exclusão e registro de movimentações de produtos. O grupo executou, testou e analisou o codigo por completo antes da entrega.
+- [TOTVS Central — rotina 316 e tipos de pedido](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56846594007571-WINT-Quais-os-tipos-de-venda-realizados-na-rotina-316)
+- [TOTVS Central — entrada manual de mercadoria na rotina 1301](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56864257677075-WINT-Como-realizar-a-entrada-de-mercadoria-manual-na-rotina-1301)
+- [TOTVS Central — montagem de carga na rotina 901](https://centraldeatendimento.totvs.com/hc/pt-br/articles/360026348172-WINT-Como-montar-um-carregamento-na-rotina-901)
+- [TOTVS Central — faturamento na rotina 1402](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56846694063123-WINT-Como-gerar-faturamento-na-rotina-1402)
+- [TOTVS Central — faturamento por pedido na rotina 1406](https://centraldeatendimento.totvs.com/hc/pt-br/articles/56863851294227-WINT-Como-gerar-um-faturamento-por-pedido-atrav%C3%A9s-da-rotina-1406)
+- [Node.js HTTP](https://nodejs.org/api/http.html), [Node.js SQLite](https://nodejs.org/api/sqlite.html) e [Node.js Test Runner](https://nodejs.org/api/test.html)
+- [SQLite SQL](https://www.sqlite.org/lang.html) e [MDN Fetch API](https://developer.mozilla.org/pt-BR/docs/Web/API/Fetch_API)
 
-Não foram copiados trechos de tutoriais nem utilizados pacotes externos. Referências das tecnologias nativas empregadas:
+## Declaração de uso de ferramentas de IA
 
-- Node.js HTTP: https://nodejs.org/api/http.html
-- Node.js SQLite: https://nodejs.org/api/sqlite.html
-- Node.js Test Runner: https://nodejs.org/api/test.html
-- SQLite: https://www.sqlite.org/lang.html
-- Fetch API: https://developer.mozilla.org/pt-BR/docs/Web/API/Fetch_API
+Este ciclo foi implementado com apoio do ChatGPT/Codex para leitura do repositório, implementação, revisão, documentação e testes. A versão anterior do README registra o uso de Claude como apoio na revisão da segunda etapa. Não há evidência neste ciclo de uso do Google Antigravity/Gemini; essa participação deve ser preenchida pelo grupo somente se de fato ocorreu, indicando a etapa correspondente. O grupo deve revisar e compreender o código antes da entrega acadêmica.

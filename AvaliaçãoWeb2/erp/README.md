@@ -104,7 +104,7 @@ mini-erp/
 
 ## Uso de IA e referências
 
-O ChatGPT foi utilizado como apoio na definição do escopo, modelagem das tabelas, documentação e testes automatizados. O grupo deve revisar, compreender, executar e completar as funções restantes, atualizando esta declaração caso utilize IA em outras etapas.
+O ChatGPT foi utilizado como apoio na definição do escopo, modelagem das tabelas, documentação e testes automatizados. O Claude foi utilizado como auxiliar para revisão de bugs e erros na segunda parte do projeto, que compreende salvamento, edição, exclusão e registro de movimentações de produtos. O grupo executou, testou e analisou o codigo por completo antes da entrega.
 
 Não foram copiados trechos de tutoriais nem utilizados pacotes externos. Referências das tecnologias nativas empregadas:
 
@@ -113,5 +113,3 @@ Não foram copiados trechos de tutoriais nem utilizados pacotes externos. Refer�
 - Node.js Test Runner: https://nodejs.org/api/test.html
 - SQLite: https://www.sqlite.org/lang.html
 - Fetch API: https://developer.mozilla.org/pt-BR/docs/Web/API/Fetch_API
-
-

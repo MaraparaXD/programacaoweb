@@ -1,8 +1,8 @@
-// Atalhos para elementos e formatação de valores monetários.
+// Atalhos para elementos e formatação de valores 
 const $ = id => document.getElementById(id);
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-// Envia requisições à API e transforma erros HTTP em mensagens legíveis.
+// Envia requisições à API e transforma erros HTTP em mensagens legíveis
 async function api(rota, metodo = 'GET', dados) {
     const opcoes = { method: metodo };
     if (dados !== undefined) {
@@ -15,7 +15,7 @@ async function api(rota, metodo = 'GET', dados) {
     return resultado;
 }
 
-// Exibe feedback de sucesso ou de erro na página.
+// Exibe feedback de sucesso ou de erro na página
 function mensagem(texto, erro = false) {
     const aviso = $('mensagem');
     aviso.textContent = texto;
@@ -23,21 +23,21 @@ function mensagem(texto, erro = false) {
     aviso.hidden = !texto;
 }
 
-// Cria uma célula utilizando texto, sem interpretar HTML vindo do banco.
+// Cria uma célula utilizando texto, sem interpretar HTML vindo do banco
 function celula(linha, texto) {
     const td = linha.insertCell();
     td.textContent = texto;
     return td;
 }
 
-// Exibe uma mensagem quando não há registros para listar.
+// Exibe uma mensagem quando não há registros
 function tabelaVazia(tabela, colunas, texto) {
     const td = celula(tabela.insertRow(), texto);
     td.colSpan = colunas;
     td.className = 'empty';
 }
 
-// Carrega o catálogo a partir do banco e monta as linhas da tabela.
+// Carrega o catálogo a partir do banco e monta as linhas da tabela
 async function carregarProdutos(busca = '') {
     const produtos = await api('/produtos?nome=' + encodeURIComponent(busca));
     const tabela = $('lista-produtos');
@@ -68,20 +68,20 @@ async function carregarProdutos(busca = '') {
     }
 }
 
-// Preenche um seletor com registros recebidos da API.
+// Preenche um seletor com registros recebidos da API
 function preencherSelect(id, registros) {
     const select = $(id);
     select.replaceChildren(new Option('Selecione', ''));
     for (const registro of registros) select.add(new Option(registro.nome, registro.id));
 }
 
-// Atualiza os seletores de categorias e produtos sem dados fixos no HTML.
+// Atualiza os seletores de categorias e produtos sem dados fixos no HTML
 async function carregarSeletores() {
     preencherSelect('categoria', await api('/categorias'));
     preencherSelect('mov-produto', await api('/produtos'));
 }
 
-// Atualiza os indicadores calculados pelo banco de dados.
+// Atualiza os indicadores calculados pelo banco de dados
 async function carregarResumo() {
     const resumo = await api('/relatorio');
     $('total-produtos').textContent = resumo.produtos;
@@ -90,7 +90,7 @@ async function carregarResumo() {
     $('total-vendas').textContent = moeda.format(resumo.vendas_centavos / 100);
 }
 
-// Renderiza o histórico de movimentações retornado pelo servidor.
+// Renderiza o histórico de movimentações retornado pelo servidor
 async function carregarMovimentos() {
     const movimentos = await api('/movimentacoes');
     const tabela = $('lista-movimentos');
@@ -106,19 +106,19 @@ async function carregarMovimentos() {
     }
 }
 
-// Recarrega os dados após operações, sem atualizar a página manualmente.
+// Recarrega os dados após operações, sem atualização manual
 async function atualizarTudo() {
     await Promise.all([carregarProdutos($('busca').value), carregarResumo(), carregarSeletores(), carregarMovimentos()]);
 }
 
-// Volta o formulário para o modo de cadastro: sem ID, estoque liberado e botão com o texto padrão.
+// Volta o formulário para o modo de cadastro
 function modoCadastro() {
     $('produto-id').value = '';
     $('estoque').disabled = false;
     $('salvar-produto').textContent = 'Salvar produto';
 }
 
-// Lê o formulário de produto, valida e envia POST (produto novo) ou PUT (edição).
+// Lê o formulario de produto, valida e envia POST ou PUT
 async function salvarProduto(evento) {
     evento.preventDefault();
     const id = $('produto-id').value;
@@ -128,8 +128,6 @@ async function salvarProduto(evento) {
     const estoque = $('estoque').value;
     const estoqueMinimo = $('estoque-minimo').value;
 
-    // Confere os campos em branco antes de converter, porque Number('') vira 0 e passaria batido.
-    // O estoque inicial só é exigido no cadastro, já que na edição o campo fica travado.
     if (!nome || !categoria || preco === '' || estoqueMinimo === '' || (!id && estoque === '')) {
         mensagem('Preencha todos os campos obrigatórios.', true);
         return;
@@ -141,10 +139,9 @@ async function salvarProduto(evento) {
         preco_centavos: Math.round(Number(preco) * 100),
         estoque_minimo: Number(estoqueMinimo)
     };
-    // Na edição o saldo só muda por movimentações, então o estoque não vai no PUT.
     if (!id) dados.estoque = Number(estoque);
 
-    // Desabilita o botão durante o envio para evitar cliques duplos.
+    // Desabilita o botão durante o envio 
     const botao = $('salvar-produto');
     botao.disabled = true;
     try {
@@ -161,7 +158,7 @@ async function salvarProduto(evento) {
     }
 }
 
-// Busca o produto pelo ID, preenche o formulário e abre o painel para edição.
+// Busca o produto pelo ID, preenche o formulário e abre o painel para edição
 async function editarProduto(id) {
     try {
         const produto = await api('/produtos/' + id);
@@ -169,7 +166,6 @@ async function editarProduto(id) {
         $('nome').value = produto.nome;
         $('categoria').value = produto.categoria_id;
         $('preco').value = (produto.preco_centavos / 100).toFixed(2);
-        // O estoque aparece só para consulta: quem altera o saldo são as movimentações.
         $('estoque').value = produto.estoque;
         $('estoque').disabled = true;
         $('estoque-minimo').value = produto.estoque_minimo;
@@ -185,12 +181,11 @@ async function editarProduto(id) {
     }
 }
 
-// Pede confirmação e exclui o produto. O servidor recusa (409) se ele já tiver movimentações.
+// Pede confirmação de exclusão
 async function excluirProduto(id) {
     if (!confirm('Tem certeza de que deseja excluir este produto?')) return;
     try {
         const resultado = await api('/produtos/' + id, 'DELETE');
-        // Se o produto excluído estava aberto para edição, volta para o modo cadastro.
         if (Number($('produto-id').value) === id) {
             $('form-produto').reset();
             modoCadastro();
@@ -202,7 +197,7 @@ async function excluirProduto(id) {
     }
 }
 
-// Envia uma entrada ou uma venda para o servidor, que atualiza o estoque junto com o histórico.
+// Envia uma entrada ou uma venda para o servidor
 async function salvarMovimento(evento) {
     evento.preventDefault();
     const produto = $('mov-produto').value;
@@ -228,14 +223,13 @@ async function salvarMovimento(evento) {
         await atualizarTudo();
         mensagem(tipo === 'venda' ? 'Venda registrada com sucesso.' : 'Entrada registrada com sucesso.');
     } catch (erro) {
-        // Inclui o caso de venda maior que o saldo, que o servidor devolve como erro 409.
         mensagem(erro.message, true);
     } finally {
         botao.disabled = false;
     }
 }
 
-// Aplica o texto digitado como filtro na lista de produtos (o filtro roda no SQL do servidor).
+// Aplica o texto digitado como filtro na lista de produtos
 async function buscarProdutos(evento) {
     evento.preventDefault();
     try {
@@ -246,7 +240,7 @@ async function buscarProdutos(evento) {
     }
 }
 
-// Inicializa os eventos e carrega os dados do servidor ao abrir a página.
+// Inicializa os eventos e carrega os dados do servidor
 async function iniciar() {
     $('form-produto').addEventListener('submit', salvarProduto);
     $('form-produto').addEventListener('reset', modoCadastro);

@@ -1,0 +1,22 @@
+[Unit]
+Description=Mini ERP Comercial
+After=network.target
+
+[Service]
+Type=simple
+User=minierp
+Group=minierp
+WorkingDirectory=/opt/minierp/current
+EnvironmentFile=/etc/minierp/minierp.env
+ExecStart=/usr/bin/node /opt/minierp/current/servidor.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/minierp
+
+[Install]
+WantedBy=multi-user.target

@@ -1,117 +1,95 @@
-# Mini ERP — Gestão de estoque e vendas
+# Mini ERP Comercial
 
-Segunda Avaliação em grupo de Programação Web — Sistemas de Informação.
-
+Projeto acadêmico da segunda avaliação em grupo de Programação Web, inspirado em rotinas comerciais do TOTVS WinThor. É uma implementação independente, sem vínculo oficial com a TOTVS e sem uso de código ou ativos proprietários.
 
 ## Integrantes
 
-- TIAGO MARAPARA LEÃO — matrícula 2024013680
-- SANDER ALEX DE AMORIM FEITOSA - matrícula 2024004804 
+- Tiago Marapara Leão — matrícula 2024013680
+- Sander Alex de Amorim Feitosa — matrícula 2024004804
 
-## Tema
+## Arquitetura
 
- ERP de controle de estoque e vendas para pequenos comércios. Permite consultar produtos, registrar entradas e vendas e acompanhar indicadores de estoque. A entidade principal é `produtos`. Confirmar com o professor se o tema está disponível para o grupo.
+Aplicação monolítica em Node.js, API REST própria, HTML/CSS/JavaScript puro com módulos ES e Fetch API. Usa `node:http`, `node:crypto`, `node:sqlite` e SQLite em arquivo, sem frameworks ou dependências de produção. Valores monetários ficam em centavos inteiros. `acesso.js` classifica rotas e centraliza a checagem de permissões antes dos handlers comerciais.
 
-## Banco escolhido e justificativa
+O front-end usa login independente em `/login`, shell responsivo com sidebar e busca de rotinas, roteamento por hash e um módulo por domínio em `public/js/modulos`. Cada troca de rota carrega apenas o módulo e os dados autorizados daquela tela. Formulários, filtros, paginação, tabelas, diálogos, confirmações, detalhes e mensagens reutilizam componentes nativos compartilhados.
 
-Foi escolhido SQLite porque o trabalho utiliza registros estruturados e relacionamentos entre produtos, categorias e movimentações. O SQLite mantém tudo em um arquivo local, dispensa instalar um servidor de banco separado e oferece SQL, chaves estrangeiras e transações. As vendas e entradas são gravadas junto com a mudança do estoque, garantindo que ambas as operações sejam concluídas ou revertidas juntas. Os preços são inteiros em centavos, evitando erros comuns de arredondamento ao armazenar valores monetários.
+O banco original e as tabelas comerciais são preservados. As migrações chegam à versão 4 e adicionam identidade, perfis, permissões, filiais, sessões e auditoria sem apagar os registros existentes. O banco local padrão é `banco/erp.sqlite`; em produção, `ERP_BANCO` aponta para `/var/lib/minierp/erp.sqlite`.
 
-O modelo tem três tabelas:
+## Execução local
 
-- `categorias`: id e nome; uma categoria pode ter vários produtos.
-- `produtos`: id, nome, categoria_id, preco_centavos, estoque e estoque_minimo.
-- `movimentacoes`: id, produto_id, tipo, quantidade, preco_centavos e data. Um produto pode ter várias movimentações.
+Requisitos: Node.js 22.13 ou superior. Não é necessário `npm install`.
 
-A principal limitação é o suporte a várias escritas simultâneas: em uma aplicação comercial com muitos usuários, um banco como PostgreSQL seria mais adequado. O sistema é local e acadêmico; não implementa autenticação, emissão de notas fiscais, pagamentos ou gestão contábil. O histórico impede a exclusão de produtos movimentados, preservando a integridade das vendas.
+1. Copie `.env.example` para `.env`.
+2. Defina localmente `ADMIN_PASSWORD` com uma senha própria de pelo menos 12 caracteres. O `.env` é ignorado pelo Git.
+3. Execute `npm run banco` para criar ou migrar o SQLite. A conta inicial será `adm`; a variável `ADMIN_PASSWORD` só é usada se nenhuma conta existir.
+4. Execute `npm start` e abra <http://127.0.0.1:3001>.
+5. Execute `npm test` para rodar a suíte automatizada em bancos temporários.
 
-## Tecnologias e arquitetura
+Não reutilize a senha de produção em avaliações locais. Para recuperar uma conta local, execute `npm run admin:recuperar -- recuperar-senha adm` em um terminal interativo. A senha nova é lida sem eco, atualizada com scrypt e invalida sessões anteriores.
 
-HTML, CSS e JavaScript puro no navegador → Fetch API → servidor HTTP Node.js → SQLite. O servidor foi implementado com `node:http` e `node:sqlite`, sem frameworks nem serviços externos. Express é recomendado na proposta, mas não obrigatório. A página e a API usam a mesma origem, portanto não é necessário configurar CORS.
+## Modelo IAM/RBAC
 
-## Como executar
+O login não possui cadastro público. Senhas são derivadas com scrypt e salt aleatório; sessões aleatórias e tokens CSRF são armazenados no banco somente como hashes. O navegador usa cookie HttpOnly para sessão, SameSite Strict e Secure em produção. Há expiração absoluta e por inatividade, rotação no login, limitação de tentativas e invalidação no logout ou na desativação.
 
-1. Instale Node.js **22.13 ou superior** (recomenda-se Node.js 24 LTS), com npm. A versão 22 pode exibir aviso experimental sobre SQLite; isso não impede a execução.
-2. Extraia o ZIP ou clone o repositório. Abra um terminal na pasta que contém `package.json`.
-3. Execute `npm run banco`. O script cria `banco/erp.sqlite`, as três tabelas e os dez produtos iniciais. Repetir o comando não duplica nem apaga dados.
-4. Execute `npm start` e mantenha o terminal aberto.
-5. Acesse http://127.0.0.1:3000 no navegador. Não abra o HTML diretamente pelo explorador de arquivos.
-6. Para encerrar, pressione Ctrl+C no terminal. Para reiniciar, use `npm start` novamente.
+Os perfis iniciais são Administrador, Gerente, Vendedor, Estoquista, Faturista, Logística e Consulta. As concessões iniciais seguem menor privilégio e são inseridas sem sobrescrever personalizações. Uma negação individual prevalece sobre o perfil. A interface administrativa oferece usuários, status, redefinição de senha temporária, perfis, clonagem independente, matriz de permissões, filiais e auditoria. A última conta do perfil Administrador e as permissões desse perfil são protegidas.
 
-Não é necessário `npm install`, pois o projeto utiliza apenas módulos nativos. Não apague `banco/erp.sqlite` se quiser preservar os registros. O arquivo é criado localmente e não deve ser enviado ao GitHub; os scripts SQL reproduzem o banco.
+Rotinas cadastradas representam apenas módulos existentes: 202 fornecedores, 203 produtos, 302 clientes, 316 pedidos, 336 alteração de pedidos, 523 planos, 528 usuários, 529 catálogo, 530 permissões, 901 cargas, 1122 ajustes, 1301 recebimentos, 1402 faturamento de carga, 1406 faturamento por pedido, 131 escopo de dados e 700 relatórios.
 
-## Rotas da API
+Escopos de filial são aplicados às consultas, detalhes, criação e alteração de pedidos. Usuários sem filial atribuída não consultam pedidos; o administrador sem atribuição explícita tem escopo geral. Consulta de custo e valores financeiros exige permissão separada. Os endpoints também verificam autorização no servidor; ocultar menus não é considerado controle de segurança.
 
-| Método | Rota | Função |
+## Rotinas comerciais
+
+| Rotina | Módulo | Funcionalidade |
 |---|---|---|
-| GET | `/api/produtos` | Lista produtos |
-| GET | `/api/produtos?nome=mouse` | Filtra por nome ou categoria |
-| GET | `/api/produtos/:id` | Consulta um produto |
-| POST | `/api/produtos` | Cadastra um produto |
-| PUT | `/api/produtos/:id` | Atualiza nome, categoria, preço e estoque mínimo |
-| DELETE | `/api/produtos/:id` | Exclui produto sem movimentações |
-| GET | `/api/categorias` | Lista categorias |
-| GET | `/api/movimentacoes` | Lista entradas e vendas |
-| POST | `/api/movimentacoes` | Registra uma entrada ou venda |
-| GET | `/api/relatorio` | Calcula indicadores no banco |
+| 1122 | Ajuste de estoque | Entrada/saída justificada, sem consumir saldo reservado |
+| 202 | Fornecedores | CRUD e detalhes; dependências bloqueiam exclusão |
+| 203 | Produtos | CRUD e detalhes; saldo muda por movimentação |
+| 302 | Clientes | CRUD, detalhes e inativação; histórico bloqueia exclusão |
+| 316 | Digitação de pedido | Múltiplos itens e cálculo de preços no servidor |
+| 336 | Alteração de pedido | Edição de rascunhos/pendentes, reservas e transições validadas |
+| 523 | Planos de pagamento | CRUD, detalhes e dependências |
+| 901 | Montagem de carga | Separação, conferência, cancelamento e faturamento |
+| 1301 | Recebimento | Confirmação transacional e entrada de estoque |
+| 1402 | Faturamento de carga | Fatura carga conferida |
+| 1406 | Faturamento por pedido | Fatura pedido liberado sem carga ativa |
 
-### Exemplos de corpo JSON
+Rascunhos não reservam estoque; confirmação reserva; cancelamento libera; faturamento baixa o estoque físico e a reserva na mesma transação. Os descontos são percentuais inteiros limitados a 50% por item. O comprovante é acadêmico, sem valor fiscal ou integração SEFAZ.
 
-Cadastro de produto (`POST /api/produtos`):
+## API
 
-```json
-{"nome":"Lápis","categoria_id":1,"preco_centavos":250,"estoque":20,"estoque_minimo":5}
-```
+Todas as rotas comerciais sob `/api` exigem sessão. Escritas também exigem `X-CSRF-Token` correspondente ao cookie de CSRF.
 
-Edição (`PUT /api/produtos/:id`):
+- Autenticação: `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`, `POST /api/auth/senha`.
+- Administração: `/api/admin/usuarios`, `/api/admin/perfis`, `/api/admin/catalogo`, `/api/admin/permissoes`, `/api/admin/auditoria`.
+- Cadastros e estoque: `/api/produtos`, `/api/clientes`, `/api/fornecedores`, `/api/planos-pagamento`, `/api/movimentacoes`, `/api/estoque/ajustes`.
+- Vendas e logística: `/api/pedidos`, `/api/recebimentos`, `/api/cargas`, `/api/faturamentos`.
+- Relatórios: `GET /api/relatorio` e `GET /api/dashboard`, com filtros de período `inicio` e `fim`.
+- Opções autorizadas por rotina: `GET /api/opcoes/:rotina`, com campos mínimos para seletores operacionais sem liberar outro módulo inteiro.
 
-```json
-{"nome":"Lápis HB","categoria_id":1,"preco_centavos":300,"estoque_minimo":5}
-```
+Listagens compatíveis aceitam `pagina` e `limite` (máximo 100) e retornam `{itens, total}`. Detalhes são consultados pela rota `GET /:id`. A API responde 401 sem sessão, 403 sem permissão, 400 para entrada inválida, 404 para registro fora do escopo ou inexistente e 409 para conflito de regra/dependência.
 
-Entrada ou venda (`POST /api/movimentacoes`):
+## Testes e status desta revisão
 
-```json
-{"produto_id":1,"tipo":"venda","quantidade":2}
-```
+Executado `npm test`: **22 aprovados, 0 falhos**. A suíte cobre login, senha inválida, CSRF, troca de senha, RBAC, último administrador, escopo por filial, opções mínimas por rotina, proteção de custos, CRUD comercial, migração, persistência, reservas, recebimentos, cargas, faturamento e a permissão separada para confirmar pedidos durante a criação. Os bancos usados pelos testes são temporários.
 
-Use `Content-Type: application/json` nas requisições com corpo. Os números devem ser enviados como números JSON, não strings. As operações retornam JSON e códigos HTTP 200/201 (sucesso), 400 (dados inválidos), 404 (não encontrado), 409 (conflito), 413 (corpo muito grande), 415 (formato incorreto) ou 500 (erro interno).
+No Chrome local, foram validados administrador e vendedor, troca obrigatória de senha, bloqueio administrativo, todas as rotas, CRUD de cliente, criação pela 316, edição pela 336, logout, skip link e gaveta móvel. Foram geradas 45 capturas antes e 45 depois em 1920×1080, 1366×768, 1024×768, 768×1024 e 390×844; consulte [evidências do redesign](docs/evidencias/README.md).
 
-## Testes
+Os **22 testes também passaram na VPS** com Node.js 22.22.1 e banco temporário gravável, sem tocar no banco persistente. No domínio publicado foram validados o novo login, dashboard, rotinas 316, 336, 302, 1122 e 530, cookies seguros, CSRF, bloqueio de arquivos privados e logout, sem erros JavaScript.
 
-Execute `npm test` em outro terminal, sem precisar parar o servidor principal. Os testes criam um banco temporário e iniciam um servidor isolado, verificando dados iniciais, CRUD, filtros, erros, entradas, vendas, proteção de estoque e persistência após reinício. Não alteram o banco de trabalho.
+## Segurança e implantação
 
-## Organização dos arquivos
+Publicado em **<https://minierp.tiago.lat>** em 29/11/2026; a release do redesign corresponde ao commit `6bc75be`. O serviço systemd `minierp` executa Node.js 22.22.1 como usuário dedicado, escutando em `127.0.0.1:3001`. O Nginx atende HTTPS com certificado Let's Encrypt válido até 27/02/2027. O banco persistente fica em `/var/lib/minierp`. A configuração do portfólio, UFW e Fail2ban foi comparada ao backup e preservada. A senha administrativa foi usada apenas no bootstrap e removida do arquivo de ambiente; nenhuma credencial está no Git.
 
-```text
-mini-erp/
-  banco/
-    schema.sql       estrutura das tabelas
-    dados.sql        registros iniciais
-  public/
-    index.html       estrutura da interface
-    style.css        layout e responsividade
-    app.js           comunicação com a API e DOM
-  tests/
-    api.test.js      testes automatizados
-  banco.js           conexão e inicialização
-  produtos.js        funções CRUD e validações
-  estoque.js         movimentações e relatório
-  servidor.js        servidor HTTP e rotas
-  package.json       comandos de execução
-  TAREFAS.md         pendências da segunda etapa
-  README.md          documentação do projeto
-```
+Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e rollback](docs/DEPLOY.md) para manutenção, caminhos, backups e recuperação. A aplicação local continua independente da VPS.
 
-## Uso de IA e referências
+## Limitações
 
-O ChatGPT foi utilizado como apoio na definição do escopo, modelagem das tabelas, documentação e testes automatizados. O grupo deve revisar, compreender, executar e completar as funções restantes, atualizando esta declaração caso utilize IA em outras etapas.
+É um ERP acadêmico: não emite documentos fiscais, integra pagamentos, transportadoras ou SEFAZ, e não atribui pedidos a vendedores individuais. O escopo de vendas usa as filiais existentes. Listagens comerciais têm controles visuais de filtro, ordenação e página; integrações fiscais e rastreamento externo continuam fora do escopo.
 
-Não foram copiados trechos de tutoriais nem utilizados pacotes externos. Referências das tecnologias nativas empregadas:
+## Sistema visual
 
-- Node.js HTTP: https://nodejs.org/api/http.html
-- Node.js SQLite: https://nodejs.org/api/sqlite.html
-- Node.js Test Runner: https://nodejs.org/api/test.html
-- SQLite: https://www.sqlite.org/lang.html
-- Fetch API: https://developer.mozilla.org/pt-BR/docs/Web/API/Fetch_API
+A direção “Mesa operacional” usa marinho na navegação, azul nas ações, superfícies brancas e fundo cinza frio. O contrato de tokens e componentes está em [DESIGN.md](DESIGN.md); a decisão e a auditoria inicial estão em `.impeccable/` e `DESIGN-IS-2026-11-29/`. Foram aplicadas as skills `learn-codebase`, `design-is`, `impeccable`, `modern-web-design` e `web-design-guidelines` do repositório informado na especificação.
 
+## Uso de IA
 
+Este ciclo teve apoio de ChatGPT/Codex para leitura, implementação, revisão, documentação e testes. A etapa anterior do README registra Claude como apoio de revisão. Não há evidência nesta etapa sobre uso de Gemini/Antigravity; o grupo deve preencher essa declaração somente se ocorreu. Os integrantes devem revisar e compreender o código antes da entrega.

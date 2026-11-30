@@ -86,10 +86,7 @@ A aplicação local continua independente da VPS.
 
 É um ERP acadêmico: não emite documentos fiscais, integra pagamentos, transportadoras ou SEFAZ, e não atribui pedidos a vendedores individuais. O escopo de vendas usa as filiais existentes. Listagens comerciais têm controles visuais de filtro, ordenação e página; integrações fiscais e rastreamento externo continuam fora do escopo.
 
-## Sistema visual
-
-A direção “Mesa operacional” usa marinho na navegação, azul nas ações, superfícies brancas e fundo cinza frio. Foram aplicadas as skills `learn-codebase`, `design-is`, `impeccable`, `modern-web-design` e `web-design-guidelines` do repositório informado na especificação.
 
 ## Uso de IA
 
-Este ciclo teve apoio de ChatGPT/Codex para leitura, implementação, revisão, documentação e testes. A etapa anterior do README registra Claude como apoio de revisão. Não há evidência nesta etapa sobre uso de Gemini/Antigravity; o grupo deve preencher essa declaração somente se ocorreu. Os integrantes devem revisar e compreender o código antes da entrega.
+Este ciclo teve apoio de ChatGPT/Codex para leitura, implementação, revisão, documentação e testes. A etapa anterior do README registra Claude como apoio de revisão.

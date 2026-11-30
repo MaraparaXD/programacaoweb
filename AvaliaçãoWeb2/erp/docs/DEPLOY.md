@@ -51,9 +51,9 @@ A senha nova é solicitada sem eco e as sessões existentes são revogadas. O co
 
 ## Nginx, HTTPS e Cloudflare
 
-A configuração final instalada em `/etc/nginx/sites-available/minierp.tiago.lat` O host HTTP redireciona para HTTPS, mantendo a validação ACME em `/var/lib/minierp-acme`. O proxy HTTPS aponta para o Node local e sobrescreve os cabeçalhos de origem. `nginx -t` passou antes de cada reload.
+A configuração final instalada em `/etc/nginx/sites-available/minierp.tiago.lat` redireciona HTTP para HTTPS, mantendo a validação ACME em `/var/lib/minierp-acme`. O proxy HTTPS aponta para o Node local e sobrescreve os cabeçalhos de origem. `nginx -t` passou antes de cada reload.
 
-O certificado foi emitido com Certbot no modo webroot. A renovação automática usa `certbot.timer`; o hook `/etc/letsencrypt/renewal-hooks/deploy/minierp` valida e recarrega o Nginx após renovar o certificado desse domínio. O hook de renovação instalado está em `/etc/letsencrypt/renewal-hooks/deploy/minierp`.
+O certificado foi emitido com Certbot no modo webroot. A renovação automática usa `certbot.timer`; o hook `/etc/letsencrypt/renewal-hooks/deploy/minierp` valida e recarrega o Nginx após renovar o certificado desse domínio..
 
 Foi executado `certbot renew --cert-name minierp.tiago.lat --dry-run --non-interactive`: a simulação de renovação terminou com sucesso. O certificado de produção permaneceu válido até 27/02/2027.
 

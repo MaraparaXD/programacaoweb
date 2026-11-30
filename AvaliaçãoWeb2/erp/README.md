@@ -88,7 +88,7 @@ Consulte [IAM e RBAC](docs/IAM.md), [Segurança](docs/SEGURANCA.md) e [Deploy e 
 
 ## Sistema visual
 
-A direção “Mesa operacional” usa marinho na navegação, azul nas ações, superfícies brancas e fundo cinza frio. O contrato de tokens e componentes está em [DESIGN.md](DESIGN.md); a decisão e a auditoria inicial estão em `.impeccable/` e `DESIGN-IS-2026-11-29/`. Foram aplicadas as skills `learn-codebase`, `design-is`, `impeccable`, `modern-web-design` e `web-design-guidelines` do repositório informado na especificação.
+A direção “Mesa operacional” usa marinho na navegação, azul nas ações, superfícies brancas e fundo cinza frio. Foram aplicadas as skills `learn-codebase`, `design-is`, `impeccable`, `modern-web-design` e `web-design-guidelines` do repositório informado na especificação.
 
 ## Uso de IA
 
